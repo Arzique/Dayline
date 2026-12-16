@@ -129,6 +129,24 @@ static class DueTests
             Eq(new CalEvent { Uid = "x@outlook.com" }.GoogleUrl("https://outlook.office365.com/owa/calendar/a/b/calendar.ics"), null);
             Eq(new CalEvent { Uid = "x@other", Start = new DateTime(2026, 11, 4) }.GoogleUrl(feed), "https://calendar.google.com/calendar/r/day/2026/11/4");
         });
+        Case("Lyceum test prep lists the test's topics weakest first", () =>
+        {
+            string summary = "{\"id\":\"staticsmaster\",\"next\":{\"title\":\"Practice Trusses\"},\"weak\":[{\"id\":\"fr\",\"label\":\"Friction\",\"pct\":40}],"
+                + "\"upcoming\":[{\"id\":\"t1\",\"name\":\"Exam 2\",\"type\":\"test\",\"date\":\"2026-12-20\",\"ready\":62},{\"id\":\"a1\",\"name\":\"HW\",\"type\":\"assignment\",\"date\":\"2026-12-19\"},{\"id\":\"t0\",\"name\":\"Old\",\"type\":\"test\",\"date\":\"2026-12-01\"}],"
+                + "\"list\":[{\"id\":\"tr\",\"label\":\"Trusses\",\"pct\":55},{\"id\":\"eq\",\"label\":\"Equilibrium\",\"pct\":90},{\"id\":\"fr\",\"label\":\"Friction\",\"pct\":40},{\"id\":\"ce\",\"label\":\"Centroids\",\"pct\":null}]}";
+            string sync = "{\"subject\":\"staticsmaster\",\"storage\":{\"hub_x\":\"{\\\"tests\\\":[{\\\"id\\\":\\\"t1\\\",\\\"topics\\\":[\\\"tr\\\",\\\"eq\\\",\\\"ce\\\"]}]}\"}}";
+            var topics = new Dictionary<string, List<string>>();
+            Lyceum.ReadTestTopics(sync, topics);
+            Eq(topics["staticsmaster:t1"].Count, 3);
+            var prep = Lyceum.ParsePrep(new[] { Json.Parse(summary) }, topics, new DateTime(2026, 12, 16));
+            Eq(prep.Count, 1);
+            Eq(prep[0].Key, "lyceum:staticsmaster:test:t1");
+            Eq(prep[0].Course, "Statics");
+            Eq(prep[0].Ready, 62);
+            Eq(string.Join(",", prep[0].Parts.Select(p => p.Label)), "Centroids,Trusses,Equilibrium");
+            var fallback = Lyceum.ParsePrep(new[] { Json.Parse(summary) }, new Dictionary<string, List<string>>(), new DateTime(2026, 12, 16));
+            Eq(fallback[0].Parts[0].Label, "Friction");
+        });
         Case("Habit description survives a save", () =>
         {
             var t = new TaskList();

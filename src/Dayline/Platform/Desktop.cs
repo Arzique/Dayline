@@ -28,10 +28,34 @@ namespace Dayline
             if (string.IsNullOrEmpty(url)) return;
             try
             {
-                if (IsMac) Process.Start("open", url);
+                if (IsMac) { var psi = new ProcessStartInfo("open"); psi.ArgumentList.Add(url); Process.Start(psi); }
                 else Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
             }
             catch (Exception ex) { AppLog.Trace("open " + url + ": " + ex.Message); }
+        }
+
+        // Lyceum's window, wherever it was installed; Lyceum keeps one window, so a running copy just comes forward.
+        // Without Lyceum installed, its download page.
+        public static void OpenLyceum()
+        {
+            try
+            {
+                if (IsMac)
+                {
+                    string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                    foreach (string app in new[] { "/Applications/Lyceum.app", System.IO.Path.Combine(home, "Applications", "Lyceum.app") })
+                        if (System.IO.Directory.Exists(app)) { var psi = new ProcessStartInfo("open"); psi.ArgumentList.Add(app); Process.Start(psi); return; }
+                }
+                else if (IsWindows)
+                {
+                    string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                    string programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                    foreach (string exe in new[] { System.IO.Path.Combine(local, "Lyceum", "Lyceum.exe"), System.IO.Path.Combine(local, "Programs", "Lyceum", "Lyceum.exe"), System.IO.Path.Combine(programs, "Lyceum", "Lyceum.exe") })
+                        if (System.IO.File.Exists(exe)) { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true }); return; }
+                }
+            }
+            catch (Exception ex) { AppLog.Trace("open Lyceum: " + ex.Message); }
+            Open("https://github.com/Arzique/Lyceum#readme");
         }
 
         // The usable part of the main screen (above the taskbar or below the menu bar), in device-independent pixels.

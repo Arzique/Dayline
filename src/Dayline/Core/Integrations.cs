@@ -754,5 +754,118 @@ namespace Dayline
             }
             return items;
         }
+
+        // ---------------------------------------------------------------- test prep
+
+        // Lyceum's own data folder, where each subject writes a summary of where you stand (summary\<id>.json).
+        public static string DataFolder()
+        {
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (OperatingSystem.IsWindows()) return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lyceum");
+            if (OperatingSystem.IsMacOS()) return Path.Combine(home, "Library", "Application Support", "Lyceum");
+            return Path.Combine(home, ".local", "share", "Lyceum");
+        }
+
+        // Every test coming up in Lyceum, with its topics weakest first, from the subject summaries and, when the sync
+        // folder is there too, the topics each test covers.
+        public static List<TestPrep> Prep(string dataFolder, string syncFolder, DateTime now)
+        {
+            var summaries = new List<object>();
+            string dir = string.IsNullOrEmpty(dataFolder) ? null : Path.Combine(dataFolder, "summary");
+            if (dir != null && Directory.Exists(dir))
+                foreach (string f in Directory.GetFiles(dir, "*.json"))
+                {
+                    try { summaries.Add(Json.Parse(File.ReadAllText(f))); }
+                    catch (IOException) { }
+                    catch (ArgumentException) { }
+                    catch (InvalidOperationException) { }
+                }
+            var testTopics = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            if (!string.IsNullOrEmpty(syncFolder) && Directory.Exists(syncFolder))
+                foreach (string f in Directory.GetFiles(syncFolder, "*.json", SearchOption.AllDirectories))
+                {
+                    string name = Path.GetFileName(f);
+                    if (name.Contains(".conflict") || name.Equals("devices.json", StringComparison.OrdinalIgnoreCase)) continue;
+                    try { ReadTestTopics(File.ReadAllText(f), testTopics); }
+                    catch (IOException) { }
+                    catch (ArgumentException) { }
+                    catch (InvalidOperationException) { }
+                }
+            return ParsePrep(summaries, testTopics, now);
+        }
+
+        // Test id → topic ids, from a subject's sync file.
+        public static void ReadTestTopics(string json, Dictionary<string, List<string>> into)
+        {
+            object root = Json.Parse(json);
+            string subject = Json.Str(root, "subject") ?? "";
+            var storage = Json.Obj(Json.Get(root, "storage"));
+            if (subject.Length == 0 || storage == null) return;
+            foreach (var kv in storage)
+            {
+                if (!kv.Key.StartsWith("hub_", StringComparison.Ordinal)) continue;
+                object value;
+                try { value = Json.Parse(kv.Value as string ?? ""); }
+                catch (ArgumentException) { continue; }
+                foreach (object t in Json.Arr(Json.Get(value, "tests")))
+                {
+                    string id = Json.Str(t, "id");
+                    if (string.IsNullOrEmpty(id)) continue;
+                    into[subject + ":" + id] = Json.Arr(Json.Get(t, "topics")).Select(x => x as string).Where(x => !string.IsNullOrEmpty(x)).ToList();
+                }
+            }
+        }
+
+        public static List<TestPrep> ParsePrep(IEnumerable<object> summaries, Dictionary<string, List<string>> testTopics, DateTime now)
+        {
+            var list = new List<TestPrep>();
+            foreach (object sum in summaries)
+            {
+                string id = Json.Str(sum, "id") ?? "";
+                if (id.Length == 0) continue;
+                string course = SubjectName(id);
+                var topics = new Dictionary<string, Tuple<string, int?>>(StringComparer.Ordinal);
+                foreach (object t in Json.Arr(Json.Get(sum, "list")))
+                {
+                    string tid = Json.Str(t, "id");
+                    if (string.IsNullOrEmpty(tid)) continue;
+                    object pct = Json.Get(t, "pct");
+                    topics[tid] = Tuple.Create(Json.Str(t, "label") ?? tid, pct == null ? (int?)null : Convert.ToInt32(pct, CultureInfo.InvariantCulture));
+                }
+                var weak = Json.Arr(Json.Get(sum, "weak")).Select(w => new PrepPart { Label = Json.Str(w, "label") ?? "", Percent = Json.Get(w, "pct") == null ? (int?)null : Convert.ToInt32(Json.Get(w, "pct"), CultureInfo.InvariantCulture) })
+                    .Where(p => p.Label.Length > 0).ToList();
+                object next = Json.Get(sum, "next");
+                foreach (object u in Json.Arr(Json.Get(sum, "upcoming")))
+                {
+                    if ((Json.Str(u, "type") ?? "test") != "test") continue;
+                    DateTime date;
+                    if (!DateTime.TryParseExact(Json.Str(u, "date") ?? "", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date) || date < now.Date) continue;
+                    string tid = Json.Str(u, "id") ?? Json.Str(u, "date");
+                    var prep = new TestPrep
+                    {
+                        Key = "lyceum:" + id + ":test:" + tid, Name = Json.Str(u, "name") ?? course + " test", Course = course, Date = date,
+                        Ready = Json.Get(u, "ready") == null ? (int?)null : Convert.ToInt32(Json.Get(u, "ready"), CultureInfo.InvariantCulture),
+                        Next = next != null ? Json.Str(next, "title") ?? "" : ""
+                    };
+                    List<string> ids;
+                    if (testTopics.TryGetValue(id + ":" + tid, out ids) && ids.Count > 0)
+                        prep.Parts = ids.Where(topics.ContainsKey).Select(x => new PrepPart { Label = topics[x].Item1, Percent = topics[x].Item2 })
+                            .OrderBy(p => p.Percent ?? -1).ToList();
+                    else prep.Parts = weak;
+                    list.Add(prep);
+                }
+            }
+            return list.OrderBy(p => p.Date).ToList();
+        }
+    }
+
+    public sealed class PrepPart { public string Label = ""; public int? Percent; }     // null: not practiced yet
+
+    public sealed class TestPrep
+    {
+        public string Key = "", Name = "", Course = "", Next = "";
+        public DateTime Date;
+        public int? Ready;                                  // Lyceum's readiness for the test, 0 to 100
+        public List<PrepPart> Parts = new List<PrepPart>(); // what to study, weakest first
     }
 }

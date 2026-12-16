@@ -56,6 +56,7 @@ namespace Dayline
         public Action<Gap, GapIdea> GapFilled;
         public Action<string> DueFilterChanged;
         public Action<string> BlockRemoved;
+        public Action LyceumOpened;
         public Func<CalEvent, string> EventUrl;             // the event's page in Google Calendar, or null
         DateTime planNow = DateTime.Now;
         public Action<string> LinkOpened;
@@ -1295,6 +1296,7 @@ namespace Dayline
 
             Button action = null;
             if (item.Url != null) action = IconButton("", "Open " + item.Title + " in " + item.Source, () => { if (LinkOpened != null) LinkOpened(item.Url); });
+            else if (item.Source == "Lyceum" && LyceumOpened != null) action = IconButton("", "Open " + item.Title + " in Lyceum", () => LyceumOpened());
             else if (item.Source == "Dayline") action = IconButton("", "Remove " + item.Title, () => { if (TaskRemoved != null) TaskRemoved(item); });
             if (action != null)
             {

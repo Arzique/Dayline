@@ -166,6 +166,7 @@ namespace Dayline
             view.DueFilterChanged = f => { settings.DueFilter = f; settings.Save(); Render(true); };
             view.BlockRemoved = RemoveBlock;
             view.EventUrl = EventUrl;
+            view.LyceumOpened = Desktop.OpenLyceum;
             view.DayStepped = delta =>
             {
                 dayOffset = delta == 0 ? 0 : dayOffset + delta;
@@ -484,12 +485,13 @@ namespace Dayline
 
         // Lyceum's sync files are local, so reading them is quick and needs no network.
         List<LyceumDeck> lyceumDecks = new List<LyceumDeck>();
+        List<TestPrep> lyceumPrep = new List<TestPrep>();
 
         void ReadLyceum()
         {
-            if (settings.LyceumFolder == "off") { lyceumDue = new List<DueItem>(); lyceumDecks = new List<LyceumDeck>(); return; }
+            if (settings.LyceumFolder == "off") { lyceumDue = new List<DueItem>(); lyceumDecks = new List<LyceumDeck>(); lyceumPrep = new List<TestPrep>(); return; }
             string folder = settings.LyceumFolder.Length > 0 ? settings.LyceumFolder : Lyceum.FindFolder();
-            try { lyceumDue = Lyceum.Read(folder, clock()); lyceumDecks = Lyceum.Decks(folder, clock()); }
+            try { lyceumDue = Lyceum.Read(folder, clock()); lyceumDecks = Lyceum.Decks(folder, clock()); lyceumPrep = Lyceum.Prep(Lyceum.DataFolder(), folder, clock()); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
@@ -720,6 +722,7 @@ namespace Dayline
             app.TaskEdit = change => { change(tasks); TasksChanged(); };
             app.GapFilled = FillGap;
             app.BlockRemoved = RemoveBlock;
+            app.LyceumOpened = Desktop.OpenLyceum;
             app.BlockChanged = ChangeBlock;
             app.EventUrl = EventUrl;
             app.DueToggled = Tick;
@@ -842,6 +845,7 @@ namespace Dayline
                 Mode = settings.Mode,
                 Events = EventsBetween,
                 Decks = lyceumDecks,
+                Prep = lyceumPrep,
                 Notes = new Dictionary<string, string>(tasks.Notes, StringComparer.OrdinalIgnoreCase),
                 TravelMinutes = settings.TravelMinutes,
                 CalendarCount = settings.Urls.Count,
@@ -883,6 +887,7 @@ namespace Dayline
                 case WidgetKinds.Due:
                     dueWidget = new DueWidget();
                     dueWidget.Toggled = Tick;
+                    dueWidget.Opened = item => { if (item.Url != null) OpenLink(item.Url); else if (item.Source == "Lyceum") Desktop.OpenLyceum(); };
                     card = dueWidget;
                     break;
                 case WidgetKinds.Countdown:

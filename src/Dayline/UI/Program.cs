@@ -264,6 +264,11 @@ namespace Dayline
                     new LyceumDeck { Subject = "physicsmaster", Course = "Physics", Total = 120, Due = 11, Known = 62 },
                     new LyceumDeck { Subject = "eulermaster", Course = "Diff Eq", Total = 90, Due = 0, Known = 40 }
                 },
+                Prep = tl.Items.Where(d => d.Source == "Lyceum" && d.Kind == "exam" && d.Due.HasValue).Select(d => new TestPrep
+                {
+                    Key = d.Key, Name = d.Title, Course = d.Course, Date = d.Due.Value, Ready = 62,
+                    Parts = new List<PrepPart> { new PrepPart { Label = "Centroids" }, new PrepPart { Label = "Friction", Percent = 40 }, new PrepPart { Label = "Trusses", Percent = 55 }, new PrepPart { Label = "Equilibrium", Percent = 90 } }
+                }).ToList(),
                 Notes = new Dictionary<string, string> { { "MATH 331", "Office hours Tue 2:00, Math 118" } },
                 TravelMinutes = 8, CalendarCount = calendars.Count, LyceumFound = @"C:\Users\you\OneDrive\.storage\Lyceum Sync",
                 Layout = o.Layout, Welcomed = o.AppPage == null || !o.AppPage.ToLowerInvariant().StartsWith("welcome"),

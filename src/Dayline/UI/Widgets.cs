@@ -120,6 +120,7 @@ namespace Dayline
     sealed class DueWidget : MiniCard
     {
         public Action<DueItem, bool> Toggled;
+        public Action<DueItem> Opened;          // Canvas items open their page, Lyceum items open Lyceum
 
         public DueWidget() : base("Due this week") { }
 
@@ -143,7 +144,18 @@ namespace Dayline
                 AutomationProperties.SetName(check, item.Title);
                 DueItem it = item;
                 check.Checked += (s, e) => Dispatcher.UIThread.Post((() => { if (Toggled != null) Toggled(it, true); }));
-                Body.Children.Add(check);
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+                row.Children.Add(check);
+                if (Opened != null && (item.Url != null || item.Source == "Lyceum"))
+                {
+                    var open = new Button { Content = Icons.Make(Icons.OpenOut, 12, "Text3"), Classes = { "IconButton" }, Width = 24, Height = 24, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(4, 2, -4, 0) };
+                    ToolTip.SetTip(open, "Open in " + (item.Url != null ? item.Source : "Lyceum"));
+                    AutomationProperties.SetName(open, "Open " + item.Title);
+                    open.Click += (s, e) => Opened(it);
+                    Grid.SetColumn(open, 1);
+                    row.Children.Add(open);
+                }
+                Body.Children.Add(row);
             }
             if (due.Count > 7) Body.Children.Add(Ui.T("+" + (due.Count - 7) + " more", 12, "Text3"));
         }

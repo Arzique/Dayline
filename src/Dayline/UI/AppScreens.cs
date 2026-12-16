@@ -1089,25 +1089,85 @@ namespace Dayline
             return list;
         }
 
+        // Upcoming exams; Lyceum's tests also show how ready you are and the topics to study, weakest first.
         Control ExamList(DateTime now)
         {
             var exams = new StackPanel();
-            foreach (DueItem d in state.Lyceum.Concat(state.Canvas).Where(d => d.Kind == "exam" && d.Due.HasValue && d.Due.Value >= now.Date).OrderBy(d => d.Due))
+            var items = state.Lyceum.Concat(state.Canvas).Where(d => d.Kind == "exam" && d.Due.HasValue && d.Due.Value >= now.Date).OrderBy(d => d.Due).ToList();
+            var prepOnly = state.Prep.Where(p => !items.Any(d => d.Key == p.Key)).Select(p => new DueItem { Key = p.Key, Title = p.Name, Course = p.Course, Source = "Lyceum", Kind = "exam", Due = p.Date, DateOnly = true });
+            foreach (DueItem d in items.Concat(prepOnly).OrderBy(d => d.Due))
             {
                 int days = (int)(d.Due.Value.Date - now.Date).TotalDays;
-                var row = new Grid { Margin = new Thickness(0, 4, 0, 4) };
+                var row = new Grid { Margin = new Thickness(0, 6, 0, 6) };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(84) });
                 row.ColumnDefinitions.Add(new ColumnDefinition());
                 row.Children.Add(Ui.T(days == 0 ? "Today" : days + (days == 1 ? " day" : " days"), 16, days <= 3 ? "Warn" : "Text", FontWeight.Medium));
-                var t = new StackPanel();
+                var t = new StackPanel { Spacing = 2 };
                 t.Children.Add(Ui.T(d.Title, 14, "Text"));
                 t.Children.Add(Ui.T(d.Course + ", " + d.Due.Value.ToString("dddd, MMM d", CultureInfo.CurrentCulture), 12, "Text3"));
+                TestPrep prep = state.Prep.FirstOrDefault(p => p.Key == d.Key);
+                if (prep != null)
+                {
+                    if (prep.Ready.HasValue)
+                    {
+                        var ready = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 6, 0, 2) };
+                        ready.Children.Add(Meter(prep.Ready.Value / 100.0, prep.Ready.Value < 60 ? "Warn" : "Accent"));
+                        TextBlock pct = Ui.T(prep.Ready.Value + "% ready", 12, "Text2");
+                        pct.Margin = new Thickness(8, 0, 0, 0);
+                        Grid.SetColumn(pct, 1);
+                        ready.Children.Add(pct);
+                        t.Children.Add(ready);
+                    }
+                    if (prep.Parts.Count > 0)
+                    {
+                        t.Children.Add(Ui.T("Study first", 12, "Text2", FontWeight.Medium));
+                        foreach (PrepPart part in prep.Parts.Take(4))
+                        {
+                            var line = new DockPanel();
+                            TextBlock score = Ui.T(part.Percent.HasValue ? part.Percent.Value + "%" : "not started", 12, part.Percent.HasValue && part.Percent.Value < 70 ? "Warn" : "Text3");
+                            DockPanel.SetDock(score, Dock.Right);
+                            line.Children.Add(score);
+                            TextBlock label = Ui.T(part.Label, 13, "Text");
+                            label.TextTrimming = TextTrimming.CharacterEllipsis;
+                            line.Children.Add(label);
+                            t.Children.Add(line);
+                        }
+                    }
+                }
+                if (d.Source == "Lyceum" && LyceumOpened != null)
+                {
+                    Button open = Ui.Btn("Study in Lyceum", "SecondaryButton", () => LyceumOpened());
+                    open.HorizontalAlignment = HorizontalAlignment.Left;
+                    open.Margin = new Thickness(0, 6, 0, 0);
+                    t.Children.Add(open);
+                }
+                else if (d.Url != null)
+                {
+                    string url = d.Url;
+                    Button open = Ui.Btn("Open in Canvas", "SecondaryButton", () => { if (LinkOpened != null) LinkOpened(url); });
+                    open.HorizontalAlignment = HorizontalAlignment.Left;
+                    open.Margin = new Thickness(0, 6, 0, 0);
+                    t.Children.Add(open);
+                }
                 Grid.SetColumn(t, 1);
                 row.Children.Add(t);
                 exams.Children.Add(row);
             }
             if (exams.Children.Count == 0) exams.Children.Add(Empty("No upcoming exams. Plan one in a Lyceum app's Test tab and it shows up here."));
             return exams;
+        }
+
+        static Control Meter(double fraction, string fill)
+        {
+            var g = new Grid { Height = 6, VerticalAlignment = VerticalAlignment.Center };
+            var track = new Border { CornerRadius = new CornerRadius(3) };
+            track.SetResourceReference(Border.BackgroundProperty, "Hover");
+            g.Children.Add(track);
+            var bar = new Border { CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left };
+            bar.SetResourceReference(Border.BackgroundProperty, fill);
+            g.Children.Add(bar);
+            g.SizeChanged += (o, e) => bar.Width = Math.Max(0, Math.Min(1, fraction)) * e.NewSize.Width;
+            return g;
         }
     }
 }
