@@ -68,6 +68,7 @@ namespace Dayline
                 if (first != null) openEvents.Add(first.Key);
                 Rebuild();
             }
+            else if (page == Page.Courses) { managingCourses = true; Rebuild(); }
             else if (page == Page.Habits) OpenHabitForm(new Habit { Name = "Water", Description = "A glass with each meal and one between", Kind = "count", Target = 8, Unit = "glasses" }, true);
             else OpenTaskForm(new DueItem { Title = "Lab report", Details = "Graphs from Tuesday's run", Course = "School", Due = now.Date.AddDays(2).AddHours(17), Minutes = 90, Priority = 1 }, true);
         }

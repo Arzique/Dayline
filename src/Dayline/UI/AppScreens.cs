@@ -487,16 +487,106 @@ namespace Dayline
         {
             public string Key = "", Name = "", Code = "";
             public bool FromCanvas;
-            public IEnumerable<string> Names { get { return new[] { Name, Code }.Where(n => n.Length > 0); } }
+            public readonly List<string> Linked = new List<string>();     // Lyceum course names you tied to this Canvas course
+            public IEnumerable<string> Names { get { return new[] { Name, Code }.Concat(Linked).Where(n => n.Length > 0); } }
         }
 
-        List<CourseInfo> CourseList()
+        // Lyceum's course names, as its decks and study items spell them.
+        List<string> LyceumCourseNames()
+        {
+            return state.Decks.Select(d => d.Course).Concat(state.Lyceum.Select(d => d.Course)).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        // How a Lyceum course is tied in: "auto" (matched by name), "separate", or the key of the Canvas course you picked.
+        string LyceumLink(string name) { return Opt("course.link." + name.Trim().ToLowerInvariant(), "auto"); }
+        bool CourseHidden(string key) { return Opt("course.hide." + key.Trim().ToLowerInvariant(), "false") == "true"; }
+
+        // Every course: Canvas's, plus Lyceum courses that aren't tied to one. Hidden ones are left out unless asked for.
+        List<CourseInfo> CourseList(bool withHidden = false)
         {
             var list = state.Courses.Select(c => new CourseInfo { Key = c.Code.Length > 0 ? c.Code : c.Name, Name = c.Name, Code = c.Code, FromCanvas = true }).ToList();
-            var lyceumNames = state.Decks.Select(d => d.Course).Concat(state.Lyceum.Select(d => d.Course)).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
-            foreach (string n in lyceumNames)
-                if (!list.Any(c => SameCourse(c, n))) list.Add(new CourseInfo { Key = n, Name = n });
-            return list;
+            foreach (string n in LyceumCourseNames())
+            {
+                string link = LyceumLink(n);
+                CourseInfo target = link == "auto" ? list.FirstOrDefault(c => c.FromCanvas && SameCourse(c, n))
+                    : link == "separate" ? null : list.FirstOrDefault(c => c.FromCanvas && string.Equals(c.Key, link, StringComparison.OrdinalIgnoreCase));
+                if (target != null) { if (!target.Names.Contains(n, StringComparer.OrdinalIgnoreCase)) target.Linked.Add(n); continue; }
+                if (!list.Any(c => !c.FromCanvas && string.Equals(c.Key, n, StringComparison.OrdinalIgnoreCase))) list.Add(new CourseInfo { Key = n, Name = n });
+            }
+            return withHidden ? list : list.Where(c => !CourseHidden(c.Key)).ToList();
+        }
+
+        // Whether a Lyceum course's items belong under this course, going by the link you chose.
+        bool LyceumBelongs(CourseInfo c, string lyceumCourse)
+        {
+            if (string.IsNullOrEmpty(lyceumCourse)) return false;
+            string link = LyceumLink(lyceumCourse);
+            if (link != "auto" && link != "separate" && !state.Courses.Any(k => string.Equals(k.Code.Length > 0 ? k.Code : k.Name, link, StringComparison.OrdinalIgnoreCase)))
+                link = "separate";      // the Canvas course it was tied to is gone
+            if (link == "separate") return !c.FromCanvas && string.Equals(c.Key, lyceumCourse, StringComparison.OrdinalIgnoreCase);
+            if (link != "auto") return c.FromCanvas ? string.Equals(c.Key, link, StringComparison.OrdinalIgnoreCase) : false;
+            return SameCourse(c, lyceumCourse);
+        }
+
+        bool managingCourses;
+
+        // Which courses show, and which Canvas course each Lyceum course belongs to.
+        Control ManageCourses()
+        {
+            var stack = new StackPanel { Spacing = 4 };
+            List<CourseInfo> all = CourseList(true);
+            List<CourseInfo> canvas = all.Where(c => c.FromCanvas).ToList();
+            foreach (CourseInfo c in all)
+            {
+                string key = c.Key;
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 2, 0, 2) };
+                var show = new CheckBox { IsChecked = !CourseHidden(key), VerticalAlignment = VerticalAlignment.Center };
+                var label = new StackPanel();
+                label.Children.Add(Ui.T(c.Name, 14, "Text"));
+                string origin = c.FromCanvas ? "Canvas" + (c.Linked.Count > 0 ? ", with Lyceum's " + string.Join(", ", c.Linked) : "") : "Lyceum";
+                label.Children.Add(Ui.T(origin, 12, "Text3"));
+                show.Content = label;
+                AutomationProperties.SetName(show, "Show " + c.Name);
+                show.IsCheckedChanged += (o, e) => { if (OptionChanged != null) OptionChanged("course.hide." + key.Trim().ToLowerInvariant(), show.IsChecked == true ? "false" : "true"); };
+                row.Children.Add(show);
+                stack.Children.Add(row);
+            }
+
+            List<string> lyceum = LyceumCourseNames();
+            if (lyceum.Count > 0 && canvas.Count > 0)
+            {
+                TextBlock h = Ui.T("Lyceum courses", 14, "Text", FontWeight.Medium);
+                h.Margin = new Thickness(0, 14, 0, 2);
+                stack.Children.Add(h);
+                stack.Children.Add(Ui.Wrapped(Ui.T("Tie each Lyceum course to its Canvas course, so its decks, study items and tests show together.", 12.5, "Text3")));
+                foreach (string n in lyceum)
+                {
+                    string name = n;
+                    var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 6, 0, 0) };
+                    TextBlock t = Ui.T(n, 14, "Text");
+                    t.VerticalAlignment = VerticalAlignment.Center;
+                    row.Children.Add(t);
+                    var pick = new ComboBox { Width = 300 };
+                    string current = LyceumLink(n);
+                    CourseInfo auto = canvas.FirstOrDefault(c => SameCourse(new CourseInfo { Key = c.Key, Name = c.Name, Code = c.Code }, n));
+                    var ids = new List<string> { "auto" };
+                    pick.Items.Add(auto != null ? "Match by name (" + auto.Name + ")" : "Match by name (none found)");
+                    foreach (CourseInfo c in canvas) { ids.Add(c.Key); pick.Items.Add(c.Name); }
+                    ids.Add("separate");
+                    pick.Items.Add("Keep it separate");
+                    pick.SelectedIndex = Math.Max(0, ids.FindIndex(x => string.Equals(x, current, StringComparison.OrdinalIgnoreCase)));
+                    AutomationProperties.SetName(pick, "Canvas course for " + n);
+                    pick.SelectionChanged += (o, e) => { if (pick.SelectedIndex >= 0 && OptionChanged != null) OptionChanged("course.link." + name.Trim().ToLowerInvariant(), ids[pick.SelectedIndex]); };
+                    Grid.SetColumn(pick, 1);
+                    row.Children.Add(pick);
+                    stack.Children.Add(row);
+                }
+            }
+            Button done = Ui.Btn("Done", "PrimaryButton", () => { managingCourses = false; Rebuild(); });
+            done.HorizontalAlignment = HorizontalAlignment.Left;
+            done.Margin = new Thickness(0, 14, 0, 0);
+            stack.Children.Add(done);
+            return stack;
         }
 
         static bool SameCourse(CourseInfo c, string name)
@@ -508,7 +598,7 @@ namespace Dayline
         List<DueItem> CourseItems(CourseInfo c)
         {
             return state.Canvas.Where(d => d.Course == c.Key || SameCourse(c, d.Course))
-                .Concat(state.Lyceum.Where(d => SameCourse(c, d.Course)))
+                .Concat(state.Lyceum.Where(d => LyceumBelongs(c, d.Course)))
                 .GroupBy(d => d.Key).Select(g => g.First()).ToList();
         }
 
@@ -516,13 +606,22 @@ namespace Dayline
         {
             DateTime now = state.Now;
             List<CourseInfo> courses = CourseList();
-            int linked = courses.Count(c => state.Decks.Any(d => SameCourse(c, d.Course)));
+            int linked = courses.Count(c => state.Decks.Any(d => LyceumBelongs(c, d.Course)));
             string sub = courses.Count == 0 ? "Connect Canvas to see your courses here."
                 : (state.Courses.Count > 0 ? state.Courses.Count + (state.Courses.Count == 1 ? " course" : " courses") + " from Canvas" : courses.Count + (courses.Count == 1 ? " course" : " courses") + " from Lyceum")
                   + (state.Decks.Count > 0 ? ", " + linked + " linked to Lyceum decks" : "");
             StackPanel body;
             StackPanel outer = PageShell("Courses", sub, out body);
             if (state.CanvasError != null) body.Children.Add(Section("Canvas didn't sync", Ui.Wrapped(Ui.T(state.CanvasError, 13.5, "Warn"))));
+            if (managingCourses) { body.Children.Add(Section("Choose your courses", ManageCourses(), "Untick a course to hide it here.")); return outer; }
+            if (CourseList(true).Count > 0)
+            {
+                Button manage = Ui.Btn("Choose courses", "SecondaryButton", () => { managingCourses = true; Rebuild(); });
+                manage.HorizontalAlignment = HorizontalAlignment.Left;
+                manage.Margin = new Thickness(0, 0, 0, 14);
+                body.Children.Add(manage);
+            }
+            if (courses.Count == 0 && CourseList(true).Count > 0) { body.Children.Add(Empty("Every course is hidden. Choose courses to bring some back.")); return outer; }
             if (courses.Count == 0)
             {
                 var steps = new StackPanel();
@@ -670,7 +769,7 @@ namespace Dayline
                 b.Margin = new Thickness(0, 0, 16, 0);
                 right.Children.Add(b);
             }
-            LyceumDeck deck = state.Decks.FirstOrDefault(d => SameCourse(c, d.Course));
+            LyceumDeck deck = state.Decks.FirstOrDefault(d => LyceumBelongs(c, d.Course));
             if (deck != null) { Border d = Outline(DeckCard(deck, now)); d.Margin = new Thickness(0, 0, 16, 0); right.Children.Add(d); }
             else if (state.LyceumFolder != null)
             {
