@@ -1,0 +1,11 @@
+*.exe
+*.pdb
+bin/
+obj/
+.vs/
+*.user
+src/calcmaster/
+src/chemmaster/
+src/euler/
+src/kekule/
+src/varignon/

@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Add to Dayline",
+  "version": "1.0",
+  "description": "Send the current page or selected text to Dayline on this PC.",
+  "permissions": ["contextMenus", "activeTab"],
+  "host_permissions": ["http://127.0.0.1:47613/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Add to Dayline", "default_popup": "popup.html" },
+  "commands": {
+    "_execute_action": { "suggested_key": { "default": "Alt+Shift+D" }, "description": "Add to Dayline" }
+  }
+}

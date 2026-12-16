@@ -1,0 +1,45 @@
+BEGIN:VCALENDAR
+PRODID:-//Google Inc//Google Calendar 70.9054//EN
+VERSION:2.0
+X-WR-CALNAME:Classes
+X-WR-TIMEZONE:America/Chicago
+BEGIN:VEVENT
+UID:sample-stats@google.com
+DTSTART;TZID=America/Chicago:20260824T080000
+DTEND;TZID=America/Chicago:20260824T085000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;UNTIL=20261212T055959Z
+SUMMARY:Statistics
+LOCATION:Science Hall 110
+END:VEVENT
+BEGIN:VEVENT
+UID:sample-psych@google.com
+DTSTART;TZID=America/Chicago:20260824T100000
+DTEND;TZID=America/Chicago:20260824T111500
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261212T055959Z
+SUMMARY:Intro to Psychology
+LOCATION:Science Hall 204
+DESCRIPTION:Bring the printed reading. Quiz on chapter 7.
+END:VEVENT
+BEGIN:VEVENT
+UID:sample-study@google.com
+DTSTART;TZID=America/Chicago:20261104T140000
+DTEND;TZID=America/Chicago:20261104T150000
+SUMMARY:Study group
+DESCRIPTION:Go over problem set 6. Bring your calculator and notes.\n\n-::~:~::~:~:~:~::~:~::-\nJoin Zoom: https://example.zoom.us/j/5551234567\n-::~:~::~:~:~:~::~:~::-
+LOCATION:https://example.zoom.us/j/5551234567
+END:VEVENT
+BEGIN:VEVENT
+UID:sample-chem@google.com
+DTSTART;TZID=America/Chicago:20260825T090000
+DTEND;TZID=America/Chicago:20260825T105000
+RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261212T055959Z
+SUMMARY:Chemistry lab
+LOCATION:Science Hall 302
+END:VEVENT
+BEGIN:VEVENT
+UID:sample-due@google.com
+DTSTART;VALUE=DATE:20261104
+DTEND;VALUE=DATE:20261105
+SUMMARY:Essay outline due
+END:VEVENT
+END:VCALENDAR
