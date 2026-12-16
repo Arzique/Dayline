@@ -1,2 +1,4 @@
 <Solution>
+  <Project Path="src/Dayline/Dayline.csproj" />
+  <Project Path="tests/Dayline.Tests/Dayline.Tests.csproj" />
 </Solution>

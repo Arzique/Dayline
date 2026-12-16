@@ -1,0 +1,125 @@
+name: release
+# Publishes a GitHub release for each new version in src/Dayline/Dayline.csproj, like Lyceum: the same file names every
+# time (so "latest/download/..." links never change), plus Velopack's update files, which the app's
+# Settings > About > Check for updates reads.
+# Run it by hand (Actions > release > Run workflow) once a version is ready to ship.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  AVALONIA_TELEMETRY_OPTOUT: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  VPK_VERSION: 1.2.161
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      new: ${{ steps.v.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Dayline/Dayline.csproj | head -1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+
+  windows:
+    needs: version
+    if: needs.version.outputs.new == 'true'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Tests
+        run: dotnet run --project tests/Dayline.Tests -c Release
+      - name: Publish
+        run: dotnet publish src/Dayline -c Release -r win-x64 --self-contained -o publish
+      - name: Pack
+        env:
+          V: ${{ needs.version.outputs.version }}
+        run: |
+          dotnet tool install -g vpk --version "$VPK_VERSION"
+          vpk download github --repoUrl "https://github.com/$GITHUB_REPOSITORY" -c win -o Releases || true
+          vpk pack -u Dayline -v "$V" -p publish -e Dayline.exe -c win --packTitle Dayline --packAuthors "Sam Fuller" -i tools/packaging/dayline.ico -o Releases
+          ls Releases
+      - name: Smoke test the installer
+        run: |
+          ./Releases/Dayline-win-Setup.exe --silent
+          exe="$LOCALAPPDATA/Dayline/current/Dayline.exe"
+          ls "$LOCALAPPDATA/Dayline"
+          "$exe" --preview smoke-win.png --skin classic --theme light --ics "tests/Dayline.Tests/classes.ics" --now 2026-11-04T10:30
+          test -s smoke-win.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smoke-win
+          path: smoke-win.png
+      - name: Upload
+        env:
+          V: ${{ needs.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          vpk upload github --repoUrl "https://github.com/$GITHUB_REPOSITORY" --token "$GH_TOKEN" -c win -o Releases --publish --merge --releaseName "Dayline $V" --tag "v$V" --targetCommitish "$GITHUB_SHA"
+          cp Releases/Dayline-win-Setup.exe Dayline-Windows-Setup.exe
+          gh release upload "v$V" Dayline-Windows-Setup.exe --clobber --repo "$GITHUB_REPOSITORY"
+
+  mac:
+    needs: [version, windows]
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - rid: osx-arm64
+            runner: macos-latest
+            name: Dayline-Mac-AppleSilicon.pkg
+          - rid: osx-x64
+            runner: macos-13
+            name: Dayline-Mac-Intel.pkg
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish
+        run: dotnet publish src/Dayline -c Release -r ${{ matrix.rid }} --self-contained -o publish
+      - name: Pack
+        env:
+          V: ${{ needs.version.outputs.version }}
+        run: |
+          dotnet tool install -g vpk --version "$VPK_VERSION"
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          vpk download github --repoUrl "https://github.com/$GITHUB_REPOSITORY" -c ${{ matrix.rid }} -o Releases || true
+          vpk pack -u Dayline -v "$V" -p publish -e Dayline -c ${{ matrix.rid }} --packTitle Dayline --packAuthors "Sam Fuller" --bundleId io.github.arzique.dayline -i tools/packaging/dayline.icns -o Releases
+          ls Releases
+      - name: Smoke test the app bundle
+        run: |
+          mkdir smoke && cd smoke && unzip -q ../Releases/Dayline-${{ matrix.rid }}-Portable.zip && cd ..
+          app=$(find smoke -name "Dayline.app" -maxdepth 2 | head -1)
+          "$app/Contents/MacOS/Dayline" --preview smoke-${{ matrix.rid }}.png --skin classic --theme light --ics "tests/Dayline.Tests/classes.ics" --now 2026-11-04T10:30
+          test -s smoke-${{ matrix.rid }}.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ matrix.rid }}
+          path: smoke-${{ matrix.rid }}.png
+      - name: Upload
+        env:
+          V: ${{ needs.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          vpk upload github --repoUrl "https://github.com/$GITHUB_REPOSITORY" --token "$GH_TOKEN" -c ${{ matrix.rid }} -o Releases --publish --merge --releaseName "Dayline $V" --tag "v$V" --targetCommitish "$GITHUB_SHA"
+          cp Releases/Dayline-${{ matrix.rid }}-Setup.pkg "${{ matrix.name }}"
+          gh release upload "v$V" "${{ matrix.name }}" --clobber --repo "$GITHUB_REPOSITORY"

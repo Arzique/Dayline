@@ -873,6 +873,50 @@ namespace Dayline
             return stack;
         }
 
+        static string updateNote;
+        static string updateReady;      // a newer version that's been found
+        public static void UpdateFound(string version) { updateReady = version; }
+        static bool updateBusy;
+
+        Control AboutSettings()
+        {
+            var stack = new StackPanel { Spacing = 8 };
+            stack.Children.Add(Ui.T("Version " + Updates.Version, 14, "Text"));
+            if (!Updates.Installed)
+            {
+                stack.Children.Add(Ui.Wrapped(Ui.T("This copy runs from a build folder, so it doesn't update itself. Install Dayline from its GitHub releases to get updates.", 12.5, "Text3")));
+                return stack;
+            }
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            if (updateReady == null)
+                row.Children.Add(Ui.Btn(updateBusy ? "Checking…" : "Check for updates", "SecondaryButton", async () =>
+                {
+                    if (updateBusy) return;
+                    updateBusy = true; updateNote = null; Rebuild();
+                    try { updateReady = await Updates.Check(); updateNote = updateReady == null ? "You have the latest version." : null; }
+                    catch (Exception ex) { AppLog.Trace("update check: " + ex.Message); updateNote = "Couldn't reach GitHub. Check the internet connection and try again."; }
+                    updateBusy = false; Rebuild();
+                }));
+            else
+                row.Children.Add(Ui.Btn(updateBusy ? "Downloading…" : "Update to " + updateReady + " now", "PrimaryButton", async () =>
+                {
+                    if (updateBusy) return;
+                    updateBusy = true; updateNote = "Downloading…"; Rebuild();
+                    try
+                    {
+                        await Updates.Download(p => Dispatcher.UIThread.Post(() => { updateNote = "Downloading… " + p + "%"; }));
+                        updateNote = "Restarting into the new version…"; Rebuild();
+                        Updates.ApplyAndRestart();
+                    }
+                    catch (Exception ex) { AppLog.Trace("update: " + ex.Message); updateNote = "The download didn't finish. Try again in a moment."; updateBusy = false; Rebuild(); }
+                }));
+            stack.Children.Add(row);
+            if (updateReady != null && updateNote == null) stack.Children.Add(Ui.Wrapped(Ui.T("Your settings, tasks and widgets carry over. Dayline restarts when it's done.", 12.5, "Text3")));
+            if (updateNote != null) stack.Children.Add(Ui.Wrapped(Ui.T(updateNote, 12.5, "Text3")));
+            stack.Children.Add(OptionCheck("update.auto", true, "Check for updates when Dayline starts", "Only looks; nothing installs until you choose Update now."));
+            return stack;
+        }
+
         Control WeatherSettings()
         {
             var stack = new StackPanel();
@@ -1019,7 +1063,7 @@ namespace Dayline
             body.Children.Add(Section("Focus timer", focusBox));
             body.Children.Add(Section("Size", OptionSegments("zoom", Opt("zoom", "1"), Tuple.Create("0.9", "Smaller"), Tuple.Create("1", "Default"), Tuple.Create("1.15", "Larger"), Tuple.Create("1.3", "Largest")),
                 "The app also grows on its own when the window is large, such as full screen."));
-            body.Children.Add(Section("Google Tasks", GoogleSettings(), "Two-way sync for your own to-dos, so the Google Tasks app on your phone (or “Hey Google, add milk to my list”) reaches the desktop. School items from Canvas stay out of it. Lists match by name, and Google's “My Tasks” is To-do."));
+            // Google Tasks sync is on hold (Sam, 2026-12-16): the code stays, the section is hidden.
             body.Children.Add(Section("Bible toolkit", BibleSettings(), "When your Bible toolkit app is ready, it shares readings, memory verses and prayer items through a “Bible Toolkit Sync” folder in OneDrive, the same way Lyceum does. Ticking one here tells the toolkit."));
             body.Children.Add(Section("Share with a partner or study group", ShareSettings(), "Pick a folder everyone syncs, like a shared OneDrive folder. Each person's Dayline writes one small file there: the lists you share below, and what you're studying while a focus round runs. Nothing else leaves this computer."));
             body.Children.Add(Section("Weather", WeatherSettings(), "From Open-Meteo, free and without an account. Only your town and its map location are sent. Shows the temperature on the widget and warns when rain lines up with a class."));
@@ -1028,6 +1072,7 @@ namespace Dayline
                 "The fit check counts free time up to here when it adds up today's task estimates."));
 
             if (MakeConnections != null) body.Children.Add(Section("Connections and widget options", MakeConnections()));
+            body.Children.Add(Section("About Dayline", AboutSettings()));
             return outer;
         }
 

@@ -257,6 +257,23 @@ namespace Dayline
 
             if (options.Command != null) Run(options.Command);
 
+            // Like Lyceum: look for a new version at start, and say so; installing waits for Settings > About.
+            if (settings.Flag("update.auto", true) && Updates.Installed)
+                Task.Run(async () =>
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(20));
+                    try
+                    {
+                        string v = await Updates.Check();
+                        if (v != null) Dispatcher.UIThread.Post(() =>
+                        {
+                            AppWindow.UpdateFound(v);
+                            Notifier.Show("Dayline " + v + " is ready", "Open Settings, then About, and choose Update now.", 10000);
+                        });
+                    }
+                    catch (Exception ex) { AppLog.Trace("update check: " + ex.Message); }
+                });
+
             // Light or dark changed in the system settings.
             if (Application.Current.PlatformSettings != null)
                 Application.Current.PlatformSettings.ColorValuesChanged += (s, e) => Dispatcher.UIThread.Post(OnThemeChanged);
