@@ -84,6 +84,37 @@ static class DueTests
             TaskList back = TaskList.Parse(t.Serialize());
             Eq(back.Items[0].Repeat, "weekly");
         });
+        Case("Weekday and yearly repeats", () =>
+        {
+            var t = new TaskList();
+            DueItem i = QuickAdd.Parse("Check email weekdays", wed);
+            Eq(i.Repeat, "weekdays");
+            i.Due = new DateTime(2026, 12, 18); i.DateOnly = true;      // a Friday
+            t.Items.Add(i);
+            t.SetDone(i, true, new DateTime(2026, 12, 18, 9, 0, 0));
+            Eq(i.Due, new DateTime(2026, 12, 21));                      // skips the weekend
+            Eq(QuickAdd.Parse("Renew license every year", wed).Repeat, "yearly");
+            DueItem form = t.Put(new DueItem { Title = "Pay rent", Due = wed.Date, DateOnly = true, Repeat = "days:14", Nag = true }, wed);
+            Eq(form.Nag, true);
+            Eq(TaskList.Parse(t.Serialize()).Items.First(x => x.Key == form.Key).Repeat, "days:14");
+        });
+        Case("Habits on certain days only", () =>
+        {
+            Habit study = Habit.Parse("Study 60 min weekdays", wed);
+            Eq(study.Kind, "timer"); Eq(study.Name, "Study"); Eq(study.Days.Count, 5); Eq(study.Schedule(), "Weekdays");
+            DateTime sat = new DateTime(2026, 12, 19);
+            Eq(study.DueToday(sat), false);
+            Eq(study.DueToday(sat.AddDays(2)), true);
+            var t = new TaskList();
+            var h = new Habit { Name = "Run", Created = wed.AddDays(-14) };
+            h.Days.Add(DayOfWeek.Monday); h.Days.Add(DayOfWeek.Thursday);
+            h.Log[new DateTime(2026, 12, 14)] = 1; h.Log[new DateTime(2026, 12, 17)] = 1;
+            Eq(h.StreakAt(new DateTime(2026, 12, 18)), 2);                  // off days don't break it
+            t.Habits.Add(h);
+            TaskList back = TaskList.Parse(t.Serialize());
+            Eq(back.Habits[0].Days.Count, 2);
+            Eq(back.Habits[0].Days.Contains(DayOfWeek.Thursday), true);
+        });
         Case("Task form adds, edits and keeps details across a save", () =>
         {
             var t = new TaskList();

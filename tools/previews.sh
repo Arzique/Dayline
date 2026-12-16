@@ -15,7 +15,7 @@ for skin in classic notebook departures dial lyceum cards route chalk strip; do
   done
   run --preview "$out/compact-$skin.png" --skin $skin --theme light --compact "${common[@]}" || echo "failed compact $skin"
 done
-for page in today week todo todo-form due courses study habits habits-form review widgets settings welcome1; do
+for page in today week todo todo-form todo-typing due courses study habits habits-form habits-typing review widgets settings welcome1; do
   run --preview "$out/app-$page.png" --app $page --skin lyceum --theme dark "${common[@]}" || echo "failed app $page"
 done
 for layout in desk launcher; do

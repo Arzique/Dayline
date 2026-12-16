@@ -19,6 +19,18 @@ namespace Dayline
         public int PerWeek;                 // 0: on its own schedule; 3: any three days a week
         public int EveryDays = 1;           // 1 daily, 2 every other day
         public string Part = "any";         // morning, afternoon, evening, any: when it shows on the widget
+        public readonly HashSet<DayOfWeek> Days = new HashSet<DayOfWeek>();   // only these days (empty: any day)
+
+        public bool OnDay(DateTime d) { return Days.Count == 0 || Days.Contains(d.DayOfWeek); }
+
+        // "Weekdays", "Weekends", "Mon, Wed, Fri".
+        public string DaysText()
+        {
+            var week = new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday };
+            if (Days.Count == 5 && !Days.Contains(DayOfWeek.Saturday) && !Days.Contains(DayOfWeek.Sunday)) return "Weekdays";
+            if (Days.Count == 2 && Days.Contains(DayOfWeek.Saturday) && Days.Contains(DayOfWeek.Sunday)) return "Weekends";
+            return string.Join(", ", week.Where(Days.Contains).Select(d => CultureInfo.CurrentCulture.DateTimeFormat.GetAbbreviatedDayName(d)));
+        }
         public DateTime Created = DateTime.Today;
         public DateTime? LastReset;         // since habits: the last slip
         public readonly Dictionary<DateTime, int> Log = new Dictionary<DateTime, int>();
@@ -32,7 +44,7 @@ namespace Dayline
         public string Schedule()
         {
             if (Kind == "since") return "Days since";
-            string s = PerWeek > 0 ? PerWeek + (PerWeek == 1 ? " time" : " times") + " a week"
+            string s = Days.Count > 0 && PerWeek == 0 ? DaysText() : PerWeek > 0 ? PerWeek + (PerWeek == 1 ? " time" : " times") + " a week"
                 : EveryDays == 2 ? "Every other day" : EveryDays > 2 ? "Every " + EveryDays + " days" : "Every day";
             if (Part != "any") s += ", " + Part;
             return s;
@@ -63,6 +75,7 @@ namespace Dayline
         public bool DueToday(DateTime today)
         {
             if (Kind == "since" || Met(today) || Rested(today)) return false;
+            if (PerWeek == 0 && !OnDay(today)) return false;
             if (PerWeek > 0) return DoneInWeek(today) < PerWeek;
             if (EveryDays > 1)
             {
@@ -96,7 +109,7 @@ namespace Dayline
             for (; d >= Created.Date.AddDays(-1); d = d.AddDays(-1))
             {
                 if (Met(d)) { run++; gap = 0; }
-                else if (Rested(d)) continue;                           // a planned rest keeps the streak
+                else if (Rested(d) || !OnDay(d)) continue;              // a planned rest or an off day keeps the streak
                 else if (++gap >= EveryDays) break;
             }
             return run;
@@ -167,6 +180,8 @@ namespace Dayline
             if (take(@"\severy\s+other\s+day(?=\s)").Success) h.EveryDays = 2;
             Match every = take(@"\severy\s+(\d+)\s+days(?=\s)");
             if (every.Success) h.EveryDays = Math.Max(1, int.Parse(every.Groups[1].Value, CultureInfo.InvariantCulture));
+            if (take(@"\s(?:on\s+|every\s+)?weekdays?(?=\s)").Success) foreach (DayOfWeek d in new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday }) h.Days.Add(d);
+            else if (take(@"\s(?:on\s+|every\s+)?weekends?(?=\s)").Success) { h.Days.Add(DayOfWeek.Saturday); h.Days.Add(DayOfWeek.Sunday); }
             Match part = take(@"\s(?:every\s+|in\s+the\s+|each\s+)?(morning|afternoon|evening|night)s?(?=\s)");
             if (part.Success) { string p = part.Groups[1].Value.ToLowerInvariant(); h.Part = p == "night" ? "evening" : p; }
             take(@"\s(?:daily|every\s+day|each\s+day|a\s+day|per\s+day)(?=\s)");
@@ -196,7 +211,8 @@ namespace Dayline
         {
             yield return string.Join("\t", "H", Key, esc(Name), Kind, Target.ToString(CultureInfo.InvariantCulture), esc(Unit),
                 PerWeek.ToString(CultureInfo.InvariantCulture), EveryDays.ToString(CultureInfo.InvariantCulture), Part, D(Created),
-                LastReset.HasValue ? D(LastReset.Value) : "", string.Join(",", Bests.Select(b => b.ToString(CultureInfo.InvariantCulture))), esc(Description));
+                LastReset.HasValue ? D(LastReset.Value) : "", string.Join(",", Bests.Select(b => b.ToString(CultureInfo.InvariantCulture))), esc(Description),
+                string.Join(",", Days.OrderBy(d => (int)d).Select(d => ((int)d).ToString(CultureInfo.InvariantCulture))));
             foreach (var l in Log.OrderBy(l => l.Key)) yield return string.Join("\t", "HL", Key, D(l.Key), l.Value.ToString(CultureInfo.InvariantCulture));
             foreach (DateTime r in Rest.OrderBy(r => r)) yield return string.Join("\t", "HR", Key, D(r));
             foreach (var n in Notes.OrderBy(n => n.Key)) yield return string.Join("\t", "HN", Key, D(n.Key), esc(n.Value));
@@ -216,6 +232,7 @@ namespace Dayline
                 if (TryD(f[9], out d)) h.Created = d;
                 if (f.Length >= 11 && TryD(f[10], out d)) h.LastReset = d;
                 if (f.Length >= 13) h.Description = unesc(f[12]);
+                if (f.Length >= 14) foreach (string x in f[13].Split(',')) if (int.TryParse(x, NumberStyles.Integer, CultureInfo.InvariantCulture, out n) && n >= 0 && n <= 6) h.Days.Add((DayOfWeek)n);
                 if (f.Length >= 12) foreach (string b in f[11].Split(',')) if (int.TryParse(b, NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) h.Bests.Add(n);
                 habits.Add(h);
                 return;

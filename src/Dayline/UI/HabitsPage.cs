@@ -37,7 +37,27 @@ namespace Dayline
             StackPanel body;
             StackPanel outer = PageShell("Habits", sub, out body);
 
-            body.Children.Add(Section(habitForm != null && !habitFormNew ? "Edit habit" : "New habit", HabitAdd(), habitForm != null ? null : "Write it the way you'd say it: “Gym 3x a week”, “8 glasses of water”, “Read 20 min every evening”, “Stretch every other day”, or “Energy drink since” to count days since."));
+            if (habitForm == null || habitFormNew)
+            {
+                Control addButton = AddButton("Add a habit", () => { habitForm = null; habitTyping = true; Rebuild(); }, OpenHabitMenu);
+                addButton.Margin = new Thickness(0, 0, 0, 16);
+                body.Children.Add(addButton);
+            }
+            if (habitForm != null) body.Children.Add(Section(habitFormNew ? "New habit" : "Edit habit", HabitAdd()));
+            else if (habitTyping)
+            {
+                Border typing = Section("Type a habit", HabitAdd(), "Write it the way you'd say it: “Gym 3x a week”, “8 glasses of water”, “Read 20 min every evening”, “Study 60 min weekdays”, or “Energy drink since” to count days since.");
+                var head = (Panel)typing.Child;
+                Button close = ClosePanel(() => { habitTyping = false; Rebuild(); }, "Close the typing box");
+                close.HorizontalAlignment = HorizontalAlignment.Right;
+                close.VerticalAlignment = VerticalAlignment.Top;
+                close.Margin = new Thickness(0, -4, -6, 0);
+                var layered = new Grid();
+                typing.Child = layered;
+                layered.Children.Add(head);
+                layered.Children.Add(close);
+                body.Children.Add(typing);
+            }
 
             foreach (var group in new[] { Tuple.Create("morning", "Morning"), Tuple.Create("afternoon", "Afternoon"), Tuple.Create("evening", "Evening"), Tuple.Create("any", "Any time") })
             {
@@ -82,13 +102,14 @@ namespace Dayline
                 {
                     bool isNew = habitFormNew;
                     habitForm = null;
-                    if (isNew) { habitDraft = ""; Change(null, t => t.Habits.Add(saved)); }
+                    if (isNew) { habitDraft = ""; habitTyping = false; Change(null, t => t.Habits.Add(saved)); }
                     else Change(null, t =>
                     {
                         Habit x = t.Habits.FirstOrDefault(y => y.Key == saved.Key);
                         if (x == null) return;
                         x.Name = saved.Name; x.Description = saved.Description; x.Kind = saved.Kind; x.Target = saved.Target;
                         x.Unit = saved.Unit; x.PerWeek = saved.PerWeek; x.EveryDays = saved.EveryDays; x.Part = saved.Part;
+                        x.Days.Clear(); x.Days.UnionWith(saved.Days);
                     });
                     Rebuild();
                 }, () => { habitForm = null; Rebuild(); });
@@ -103,7 +124,8 @@ namespace Dayline
             Action show = () =>
             {
                 habitDraft = field.Text;
-                if (field.Text.Trim().Length == 0) { preview.Text = ""; return; }
+                preview.IsVisible = (field.Text ?? "").Trim().Length > 0;
+                if (!preview.IsVisible) { preview.Text = ""; return; }
                 Habit h = Habit.Parse(field.Text, state.Now);
                 string what = h.Kind == "count" ? h.Target + (h.Unit.Length > 0 ? " " + h.Unit : " times") + " a day"
                     : h.Kind == "timer" ? h.Target + " min a day" : h.Kind == "since" ? "counts days since" : h.Schedule();
@@ -130,11 +152,18 @@ namespace Dayline
             var stack = new StackPanel();
             stack.Children.Add(grid);
             stack.Children.Add(preview);
-            Button form = Ui.Btn("Or fill in a form", "RowButton", () => OpenHabitForm(field.Text.Trim().Length > 0 ? Habit.Parse(field.Text, state.Now) : new Habit(), true));
+            Button form = Ui.Btn("Use a form instead", "RowButton", () => { habitTyping = false; OpenHabitForm(field.Text.Trim().Length > 0 ? Habit.Parse(field.Text, state.Now) : new Habit(), true); });
             form.SetResourceReference(TemplatedControl.ForegroundProperty, "Accent");
             form.HorizontalAlignment = HorizontalAlignment.Left;
             form.Margin = new Thickness(-6, 4, 0, 0);
-            stack.Children.Add(form);
+            var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            links.Children.Add(form);
+            Button others = Ui.Btn("Start from a common habit", "RowButton", null);
+            others.SetResourceReference(TemplatedControl.ForegroundProperty, "Accent");
+            others.Margin = new Thickness(0, 4, 0, 0);
+            others.Click += (o, e) => OpenHabitMenu(others);
+            links.Children.Add(others);
+            stack.Children.Add(links);
             show();
             return stack;
         }

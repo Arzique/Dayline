@@ -198,6 +198,16 @@ namespace Dayline
             r["Free"] = r["Text3"];         // free time stays quiet in every theme: muted, never green
             // A solid surface for pop-up menus and dialogs: never see-through, whatever the widget opacity.
             r["MenuBg"] = new SolidColorBrush(Mix(paper, ((SolidColorBrush)r["Text"]).Color, dark ? 0.06 : 0.0));
+
+            // Interaction states, worked out from each palette so every theme gets solid, matching tones:
+            // a soft accent tint for "you are here", a firmer gray for a press, and a primary that shifts
+            // toward its label color on hover instead of fading out.
+            Color text = ((SolidColorBrush)r["Text"]).Color, accent = ((SolidColorBrush)r["Accent"]).Color;
+            Color primary = ((SolidColorBrush)r["Primary"]).Color, onPrimary = ((SolidColorBrush)r["OnPrimary"]).Color;
+            r["Selected"] = new SolidColorBrush(Mix(paper, accent, dark ? 0.20 : 0.10));
+            r["Pressed"] = new SolidColorBrush(Mix(paper, text, dark ? 0.16 : 0.11));
+            r["PrimaryHover"] = new SolidColorBrush(Mix(primary, onPrimary, 0.12));
+            r["PrimaryPressed"] = new SolidColorBrush(Mix(primary, text == onPrimary ? paper : text, 0.18));
         }
 
         public static Color Mix(Color a, Color b, double t)

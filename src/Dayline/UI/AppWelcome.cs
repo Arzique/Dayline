@@ -104,7 +104,11 @@ namespace Dayline
             if (welcomeStep == 1)
             {
                 heading("Your day, on your desktop", "Dayline puts your classes, deadlines and study time in one place: a widget that shows what's next and when to leave, and this app for planning the week.");
-                main.Children.Add(Footer("Get started", () => GoStep(2), null));
+                Button start = Ui.Btn("Get started", "PrimaryButton", () => GoStep(2));     // right under the words, not out at the far edge
+                start.Padding = new Thickness(24, 10, 24, 10);
+                start.HorizontalAlignment = HorizontalAlignment.Left;
+                start.Margin = new Thickness(0, 24, 0, 0);
+                main.Children.Add(start);
             }
             else if (welcomeStep == 2)
             {
@@ -126,7 +130,7 @@ namespace Dayline
             else if (welcomeStep == 3)
             {
                 heading("Pick a widget theme", "You can change it any time in Settings. The theme dresses the widget and this app.");
-                var themes = new UniformGrid { Columns = 4 };
+                var themes = new UniformGrid { Columns = 4, Margin = new Thickness(-6) };
                 foreach (Skin s in Skin.All.Concat(Skin.More))
                 {
                     Skin skin = s;
@@ -136,7 +140,7 @@ namespace Dayline
                     TextBlock name = Ui.T(s.Name, 14, "Text", FontWeight.Medium);
                     name.Margin = new Thickness(0, 8, 0, 0);
                     card.Children.Add(name);
-                    var pick = new RadioButton { Content = card, GroupName = "skin", IsChecked = on, Classes = { "CardChoice" }, Margin = new Thickness(0, 0, 12, 12) };
+                    var pick = new RadioButton { Content = card, GroupName = "skin", IsChecked = on, Classes = { "CardChoice" } };
                     AutomationProperties.SetName(pick, s.Name + " theme");
                     pick.Checked += (o, e) => { if (SkinPicked != null) SkinPicked(skin.Id.ToString()); };
                     themes.Children.Add(pick);

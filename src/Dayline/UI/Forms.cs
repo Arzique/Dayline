@@ -23,6 +23,7 @@ namespace Dayline
                 Key = source.Key, Name = source.Name, Description = source.Description, Kind = source.Kind,
                 Target = source.Target, Unit = source.Unit, PerWeek = source.PerWeek, EveryDays = source.EveryDays, Part = source.Part,
             };
+            h.Days.UnionWith(source.Days);
             var stack = new StackPanel { Spacing = 12 };
 
             TextBox name = Field(h.Name, "Name, like Gym or Water");
@@ -62,7 +63,22 @@ namespace Dayline
             stack.Children.Add(amount);
 
             // How often, and when in the day.
-            string often = h.PerWeek > 0 ? "week" : h.EveryDays == 2 ? "other" : h.EveryDays > 2 ? "every" : "daily";
+            string often = h.PerWeek > 0 ? "week" : h.Days.Count > 0 ? "days" : h.EveryDays == 2 ? "other" : h.EveryDays > 2 ? "every" : "daily";
+            // Certain days: a toggle per weekday, Monday first.
+            var dayRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 8, 0, 0) };
+            var picked = new HashSet<DayOfWeek>(h.Days.Count > 0 ? h.Days : new[] { DayOfWeek.Monday, DayOfWeek.Wednesday, DayOfWeek.Friday });
+            foreach (DayOfWeek d in new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday })
+            {
+                DayOfWeek day = d;
+                var chip = new ToggleButton { Content = CultureInfo.CurrentCulture.DateTimeFormat.GetAbbreviatedDayName(d), IsChecked = picked.Contains(d), Classes = { "DayChip" } };
+                AutomationProperties.SetName(chip, CultureInfo.CurrentCulture.DateTimeFormat.GetDayName(d));
+                chip.IsCheckedChanged += (s, e) =>
+                {
+                    if (chip.IsChecked == true) picked.Add(day); else picked.Remove(day);
+                    if (often == "days") { h.Days.Clear(); h.Days.UnionWith(picked); }
+                };
+                dayRow.Children.Add(chip);
+            }
             var timesRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
             var perWeek = Stepper(Math.Max(1, h.PerWeek > 0 ? h.PerWeek : 3), 1, 6, v => { if (h.PerWeek > 0) h.PerWeek = v; });
             var everyN = Stepper(Math.Max(3, h.EveryDays), 3, 30, v => { if (h.PerWeek == 0 && h.EveryDays > 2) h.EveryDays = v; });
@@ -75,6 +91,9 @@ namespace Dayline
             {
                 h.PerWeek = often == "week" ? (int)perWeek.Value : 0;
                 h.EveryDays = often == "other" ? 2 : often == "every" ? (int)everyN.Value : 1;
+                h.Days.Clear();
+                if (often == "days") h.Days.UnionWith(picked);
+                dayRow.IsVisible = often == "days";
                 timesRow.IsVisible = often == "week" || often == "every";
                 perWeek.IsVisible = often == "week";
                 everyN.IsVisible = often == "every";
@@ -83,8 +102,10 @@ namespace Dayline
             var oftenStack = new StackPanel();
             oftenStack.Children.Add(Segments(new[]
             {
-                Tuple.Create("daily", "Every day"), Tuple.Create("other", "Every other day"), Tuple.Create("week", "Times a week"), Tuple.Create("every", "Every few days"),
+                Tuple.Create("daily", "Every day"), Tuple.Create("days", "Certain days"), Tuple.Create("week", "Times a week"),
+                Tuple.Create("other", "Every other day"), Tuple.Create("every", "Every few days"),
             }, often, v => { often = v; syncOften(); }));
+            oftenStack.Children.Add(dayRow);
             oftenStack.Children.Add(timesRow);
             var partStack = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
             partStack.Children.Add(Labeled("Time of day", Segments(new[]
@@ -102,6 +123,7 @@ namespace Dayline
             stack.Children.Add(Actions(isNew ? "Add habit" : "Save", () =>
             {
                 if (h.Name.Trim().Length == 0) { name.Focus(); return; }
+                if (often == "days" && h.Days.Count == 0) { dayRow.Focus(); return; }
                 h.Name = h.Name.Trim();
                 h.Description = h.Description.Replace("\r", "").Trim();
                 if (h.Kind == "check" || h.Kind == "since") { h.Target = 1; h.Unit = ""; }
@@ -118,6 +140,7 @@ namespace Dayline
             {
                 Key = source.Key, Title = source.Title, Details = source.Details, Course = source.Course, Due = source.Due, DateOnly = source.DateOnly,
                 Start = source.Start, Minutes = source.Minutes, Priority = source.Priority, Place = source.Place, Repeat = source.Repeat, Source = "Dayline",
+                Nag = source.Nag,
             };
             var stack = new StackPanel { Spacing = 12 };
 
@@ -165,6 +188,20 @@ namespace Dayline
             dueRow.Children.Add(Spaced(dueTime));
             dueRow.Children.Add(clearTime);
             clearTime.VerticalAlignment = VerticalAlignment.Center;
+            // One-click days, so most deadlines never need the calendar.
+            var quick = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 4, 0, 0) };
+            int toSaturday = ((int)DayOfWeek.Saturday - (int)now.DayOfWeek + 7) % 7;
+            int toMonday = ((int)DayOfWeek.Monday - (int)now.DayOfWeek + 7) % 7;
+            foreach (var q in new[] { Tuple.Create("Today", 0), Tuple.Create("Tomorrow", 1), Tuple.Create("This weekend", toSaturday), Tuple.Create("Next week", toMonday == 0 ? 7 : toMonday) })
+            {
+                int days = q.Item2;
+                Button b = Ui.Btn(q.Item1, "SecondaryButton", () => dueDay.SelectedDate = now.Date.AddDays(days));
+                b.Classes.Add("Small");
+                quick.Children.Add(b);
+            }
+            var dueBox = new StackPanel();
+            dueBox.Children.Add(dueRow);
+            dueBox.Children.Add(quick);
             syncDue();
 
             var startDay = new CalendarDatePicker { SelectedDate = t.Start, Watermark = "Any day", MinWidth = 150 };
@@ -186,13 +223,17 @@ namespace Dayline
                 row++;
             };
             add("List", listBox);
-            add("Due", dueRow);
+            add("Due", dueBox);
             add("Start on", startDay);
             add("Takes", Stepper(t.Minutes, 0, 600, v => t.Minutes = v, 5, "min"));
             add("Priority", Segments(new[] { Tuple.Create("1", "High"), Tuple.Create("0", "Normal"), Tuple.Create("3", "Low") },
                 t.Priority.ToString(CultureInfo.InvariantCulture), v => t.Priority = int.Parse(v, CultureInfo.InvariantCulture)));
-            add("Repeats", Segments(new[] { Tuple.Create("", "Never"), Tuple.Create("daily", "Daily"), Tuple.Create("weekly", "Weekly"), Tuple.Create("monthly", "Monthly") },
+            add("Repeats", Segments(new[] { Tuple.Create("", "Never"), Tuple.Create("daily", "Daily"), Tuple.Create("weekdays", "Weekdays"), Tuple.Create("weekly", "Weekly"),
+                Tuple.Create("days:14", "Every 2 weeks"), Tuple.Create("monthly", "Monthly"), Tuple.Create("yearly", "Yearly") },
                 t.Repeat, v => t.Repeat = v));
+            var nag = new CheckBox { Content = Ui.T("Keep reminding me every 10 minutes until it's done", 13, "Text"), IsChecked = t.Nag };
+            nag.IsCheckedChanged += (s, e) => t.Nag = nag.IsChecked == true;
+            add("Reminder", nag);
             TextBox place = Field(t.Place, "Optional, like walmart");
             place.MaxWidth = 260;
             place.HorizontalAlignment = HorizontalAlignment.Left;

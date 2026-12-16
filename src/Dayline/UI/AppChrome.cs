@@ -365,7 +365,7 @@ namespace Dayline
 
         Control LayoutChoices()
         {
-            var grid = new UniformGrid { Columns = layout == "launcher" ? 1 : 3 };
+            var grid = new UniformGrid { Columns = layout == "launcher" ? 1 : 3, Margin = new Thickness(-6) };
             foreach (string id in Layouts)
             {
                 string l = id;
@@ -375,7 +375,7 @@ namespace Dayline
                 name.Margin = new Thickness(0, 8, 0, 0);
                 card.Children.Add(name);
                 card.Children.Add(Ui.Wrapped(Ui.T(LayoutBlurb(id), 12, "Text2")));
-                var pick = new RadioButton { Content = card, GroupName = "layout", IsChecked = layout == id, Classes = { "CardChoice" }, Margin = new Thickness(0, 0, 12, 12) };
+                var pick = new RadioButton { Content = card, GroupName = "layout", IsChecked = layout == id, Classes = { "CardChoice" } };
                 AutomationProperties.SetName(pick, LayoutName(id) + " layout");
                 pick.Checked += (o, e) => { if (LayoutPicked != null) LayoutPicked(l); };
                 grid.Children.Add(pick);
@@ -389,7 +389,7 @@ namespace Dayline
             var box = new Grid { Height = 72 };
             var frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) };
             frame.SetResourceReference(Border.BorderBrushProperty, "Line");
-            frame.SetResourceReference(Border.BackgroundProperty, "Panel");
+            frame.SetResourceReference(Border.BackgroundProperty, "AppBg");
             box.Children.Add(frame);
             Func<double, double, double, double, string, Border> block = (x, y, w, h, brush) =>
             {
@@ -407,8 +407,8 @@ namespace Dayline
             else if (id == "desk")
             {
                 frame.SetResourceReference(Border.BackgroundProperty, "Text3");
-                block(8, 8, 56, 46, "Panel");
-                block(66, 8, 56, 46, "Panel");
+                block(8, 8, 56, 46, "AppBg");
+                block(66, 8, 56, 46, "AppBg");
                 block(124, 12, 14, 8, "Highlight");
                 block(124, 22, 14, 8, "Hover");
                 block(8, 58, 120, 6, "Hover");
@@ -416,7 +416,7 @@ namespace Dayline
             else
             {
                 block(90, 8, 60, 56, "Hover");
-                block(94, 12, 52, 6, "Panel");
+                block(94, 12, 52, 6, "AppBg");
                 block(94, 22, 40, 4, "Text3");
                 block(8, 60, 76, 6, "Text3");
             }

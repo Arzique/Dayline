@@ -20,7 +20,7 @@ namespace Dayline
         public string Url;
         public string Kind = "task";        // task, assignment, quiz, exam, review
         public DateTime? DoneOn;            // when a Dayline task was ticked, so old ones can be cleared
-        public string Repeat = "";          // Dayline tasks: "", "daily", "weekly", "monthly"
+        public string Repeat = "";          // Dayline tasks: "", "daily", "weekdays", "weekly", "days:14", "monthly", "yearly"
 
         // Planning: when to start on it, how long it takes, how much it matters, and where it happens.
         public DateTime? Start;             // "do date": stays out of today's lists until then
@@ -305,6 +305,7 @@ namespace Dayline
 
         public static string Words(string repeat)
         {
+            if (repeat == "weekdays") return "every weekday";
             if (!repeat.StartsWith("days:", StringComparison.Ordinal) && !repeat.StartsWith("after:", StringComparison.Ordinal)) return repeat;
             int n = Gap(repeat);
             string every = n == 30 ? "every month" : n == 7 ? "every week" : n == 1 ? "every day"
@@ -517,12 +518,12 @@ namespace Dayline
             Match wait = Regex.Match(s, @"^\s*waiting\s+(?:on|for)\s+", RegexOptions.IgnoreCase);
             if (wait.Success) { waiting = true; s = " " + s.Substring(wait.Length); }
 
-            // "every week", "weekly", "every day", "every month"
-            Match rep = repeat.Length > 0 ? Match.Empty : Regex.Match(s, @"\s(every\s+(day|week|month)|daily|weekly|monthly)(?=\s)", RegexOptions.IgnoreCase);
+            // "every week", "weekly", "every day", "every month", "weekdays", "every year"
+            Match rep = repeat.Length > 0 ? Match.Empty : Regex.Match(s, @"\s(every\s+(weekday|day|week|month|year)|weekdays|daily|weekly|monthly|yearly)(?=\s)", RegexOptions.IgnoreCase);
             if (rep.Success)
             {
                 string r = rep.Groups[1].Value.ToLowerInvariant();
-                repeat = r.Contains("day") || r == "daily" ? "daily" : r.Contains("month") ? "monthly" : "weekly";
+                repeat = r.Contains("weekday") ? "weekdays" : r.Contains("day") || r == "daily" ? "daily" : r.Contains("month") ? "monthly" : r.Contains("year") ? "yearly" : "weekly";
                 s = s.Remove(rep.Index, rep.Length).Insert(rep.Index, " ");
             }
             // "every sat" repeats weekly on that day
@@ -803,8 +804,16 @@ namespace Dayline
             own.Priority = form.Priority;
             own.Place = (form.Place ?? "").Trim().TrimStart('@');
             own.Repeat = form.Repeat ?? "";
+            own.Nag = form.Nag;
             Canonical(own);
             return own;
+        }
+
+        static DateTime NextWeekday(DateTime from)
+        {
+            DateTime d = from.AddDays(1);
+            while (d.DayOfWeek == DayOfWeek.Saturday || d.DayOfWeek == DayOfWeek.Sunday) d = d.AddDays(1);
+            return d;
         }
 
         public void Remove(DueItem item) { Items.RemoveAll(i => i.Key == item.Key); }
@@ -1007,7 +1016,8 @@ namespace Dayline
                 DateTime from = own.Due ?? now.Date;
                 do
                 {
-                    from = own.Repeat == "daily" ? from.AddDays(1) : own.Repeat == "monthly" ? from.AddMonths(1)
+                    from = own.Repeat == "daily" ? from.AddDays(1) : own.Repeat == "monthly" ? from.AddMonths(1) : own.Repeat == "yearly" ? from.AddYears(1)
+                        : own.Repeat == "weekdays" ? NextWeekday(from)
                         : own.Repeat.StartsWith("days:", StringComparison.Ordinal) ? from.AddDays(Spaced.Gap(own.Repeat))
                         : own.Repeat.StartsWith("after:", StringComparison.Ordinal) ? now.Date.AddDays(Spaced.Gap(own.Repeat)) + (own.DateOnly ? TimeSpan.Zero : from.TimeOfDay)
                         : from.AddDays(7);

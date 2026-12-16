@@ -20,7 +20,15 @@ namespace Dayline
     sealed partial class AppWindow
     {
         const int GridStartHour = 8, GridEndHour = 22;
-        const double HourHeight = 40;
+        double HourHeight = 40;     // set per render so the week fits the window without scrolling
+
+        // The hours stretch to fill what's left of the page under the title, day names and all-day row.
+        double WeekHourHeight(int allDayRows)
+        {
+            double view = scroller != null && scroller.Bounds.Height > 0 ? scroller.Bounds.Height : layout == "desk" ? 640 : 740;
+            double overhead = 186 + (allDayRows > 0 ? allDayRows * 22 + 6 : 0);
+            return Math.Max(26, Math.Min(64, Math.Floor((view - overhead) / (GridEndHour - GridStartHour))));
+        }
 
         int weekOffset;
         bool monthView;
@@ -197,6 +205,7 @@ namespace Dayline
                 allDay.Children.Add(cell);
             }
             if (anyAllDay) root.Children.Add(allDay);
+            HourHeight = WeekHourHeight(anyAllDay ? allDay.Children.OfType<StackPanel>().Max(c => c.Children.Count) : 0);
 
             double height = (GridEndHour - GridStartHour) * HourHeight;
             var hours = new Grid { Height = height };
@@ -396,11 +405,12 @@ namespace Dayline
                 if (!d.DateOnly) parts.Add(Fmt.Time(d.Due.Value));
                 if (d.Source != "Dayline") parts.Add(d.Source);
                 if (d.Badges().Length > 0) parts.Insert(0, d.Badges());
-                text.Children.Add(Ui.Wrapped(Ui.T(string.Join(", ", parts), 12, d.Has("missing") ? "Warn" : "Text3")));
+                if (parts.Count > 0) text.Children.Add(Ui.Wrapped(Ui.T(string.Join(", ", parts), 12, d.Has("missing") ? "Warn" : "Text3")));
                 Grid.SetColumn(text, 1);
                 row.Children.Add(text);
                 list.Children.Add(row);
             }
+            if (list.Children.Count > 0 && list.Children[list.Children.Count - 1] is Grid last) last.Margin = new Thickness(0);
             if (due.Count > 8) list.Children.Add(Ui.T("+" + (due.Count - 8) + " more", 12, "Text3"));
             return list;
         }
@@ -1060,6 +1070,7 @@ namespace Dayline
                 row.Children.Add(when);
                 Gap gap = g;
                 Button plan = Ui.Btn("Plan this time", "SecondaryButton", null);
+                plan.Classes.Add("Small");
                 plan.Click += (o, e) => FreeTimeMenu.Open(plan, gap, state.Extras.Due.Concat(state.Tasks.Where(x => !x.Done && !x.Due.HasValue)), state.Now,
                     idea => { if (GapFilled != null) GapFilled(gap, idea); }, () => { focusQuickAdd = true; Show(Page.Today); });
                 AutomationProperties.SetName(plan, "Plan the free time at " + Fmt.Time(g.Start));

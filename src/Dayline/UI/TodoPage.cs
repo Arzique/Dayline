@@ -79,7 +79,28 @@ namespace Dayline
             List<string> lists = state.Lists;
             if (!lists.Contains(todoList)) todoList = TaskList.Inbox;
 
-            body.Children.Add(Section(taskForm != null && !taskFormNew ? "Edit task" : "Add a task", Capture(lists, now)));
+            // One Add button; the form or the typing box opens under it only when asked for.
+            if (taskForm == null || taskFormNew)
+            {
+                Control addButton = AddButton("Add a task", () => { taskForm = null; todoTyping = true; focusQuickAdd = true; Rebuild(); }, OpenTaskMenu);
+                addButton.Margin = new Thickness(0, 0, 0, 16);
+                body.Children.Add(addButton);
+            }
+            if (taskForm != null) body.Children.Add(Section(taskFormNew ? "New task" : "Edit task", Capture(lists, now)));
+            else if (todoTyping || naming)
+            {
+                Border typing = Section("Type a task", Capture(lists, now));
+                var head = (Panel)typing.Child;
+                Button close = ClosePanel(() => { todoTyping = false; naming = false; Rebuild(); }, "Close the typing box");
+                close.HorizontalAlignment = HorizontalAlignment.Right;
+                close.VerticalAlignment = VerticalAlignment.Top;
+                close.Margin = new Thickness(0, -4, -6, 0);
+                var layered = new Grid();
+                typing.Child = layered;
+                layered.Children.Add(head);
+                layered.Children.Add(close);
+                body.Children.Add(typing);
+            }
             if (undoText != null) body.Children.Add(UndoBar());
 
             var open = state.Tasks.Concat(state.Shared).Where(t => !t.Done || finishing.ContainsKey(t.Key)).ToList();
@@ -194,15 +215,21 @@ namespace Dayline
             host.Children.Add(grid);
 
             var photoRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-            Button form = Ui.Btn("Fill in a form", "RowButton", () =>
+            Button form = Ui.Btn("Use a form instead", "RowButton", () =>
             {
                 DueItem start = todoDraft.Trim().Length > 0 ? Dayline.QuickAdd.Parse(todoDraft, now) : new DueItem();
                 if (start.Course.Length == 0 && todoList != TaskList.Inbox) start.Course = todoList;
                 start.Key = "";
+                todoTyping = false;
                 OpenTaskForm(start, true);
             });
+            Button others = Ui.Btn("More options", "RowButton", null);
+            others.Click += (o, e) => OpenTaskMenu(others);
             form.Margin = new Thickness(-10, 0, 8, 0);
             photoRow.Children.Add(form);
+            others.Margin = new Thickness(0, 0, 8, 0);
+            photoRow.Children.Add(others);
+            foreach (Button link in new[] { form, others }) link.SetResourceReference(TemplatedControl.ForegroundProperty, "Accent");
             Button photo = Ui.Btn(readingPhoto ? "Reading…" : "Add from a photo", "RowButton", () => PickPhoto(null));
             photo.IsEnabled = !readingPhoto;
             photo.Margin = new Thickness(0, 0, 8, 0);

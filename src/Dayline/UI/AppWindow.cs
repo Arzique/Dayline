@@ -135,6 +135,7 @@ namespace Dayline
         Border focusHost;
         readonly Dictionary<Page, Button> navButtons = new Dictionary<Page, Button>();
         Page page = Page.Today;
+        readonly DispatcherTimer weekResize = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         AppState state = new AppState();
         string draft = "";
         bool focusQuickAdd;
@@ -154,7 +155,13 @@ namespace Dayline
             BuildChrome();
 
             Opened += (s, e) => ApplyTitleBar();
-            SizeChanged += (s, e) => ApplyZoom();
+            SizeChanged += (s, e) =>
+            {
+                ApplyZoom();
+                // The week grid sizes its hours to the window; redraw it once resizing settles.
+                if (page == Page.Week && !monthView) { weekResize.Stop(); weekResize.Start(); }
+            };
+            weekResize.Tick += (s, e) => { weekResize.Stop(); if (page == Page.Week) Rebuild(); };
             Deactivated += (s, e) => HideLauncherWhenLeft();
             KeyDown += (s, e) =>
             {
@@ -220,7 +227,7 @@ namespace Dayline
             foreach (var kv in navButtons)
             {
                 bool on = kv.Key == page;
-                kv.Value.SetResourceReference(TemplatedControl.BackgroundProperty, on ? "Highlight" : "Transparent");
+                kv.Value.Classes.Set("on", on);       // a class, not a local brush, so hover still works on the others
                 var t = (TextBlock)kv.Value.Content;
                 t.SetResourceReference(TextBlock.ForegroundProperty, on ? "Text" : "Text2");
                 t.FontWeight = on ? FontWeight.Medium : FontWeight.Normal;
@@ -305,12 +312,14 @@ namespace Dayline
             var field = new TextBox { Classes = { "Field" }, FontSize = 14, Text = draft, Watermark = example, Padding = new Thickness(10, 7, 10, 7) };
             field.SetResourceReference(TextBox.FontFamilyProperty, "BodyFont");
             AutomationProperties.SetName(field, "Quick add a task");
-            TextBlock preview = Ui.T("", 12, "Accent");
-            preview.Margin = new Thickness(0, 4, 0, 0);
+            TextBlock preview = Ui.Wrapped(Ui.T("", 12, "Accent"));
+            preview.Margin = new Thickness(0, 6, 0, 0);
+            preview.IsVisible = false;      // no blank line under the box until there's something to say
             field.TextChanged += (s, e) =>
             {
                 draft = field.Text;
-                if (draft.Trim().Length == 0) { preview.Text = ""; return; }
+                preview.IsVisible = draft != null && draft.Trim().Length > 0;
+                if (!preview.IsVisible) { preview.Text = ""; return; }
                 DueItem guess = Dayline.QuickAdd.Parse(WithList(draft, list), DateTime.Now);
                 preview.Text = "Enter adds \u201c" + guess.Title + "\u201d to " + guess.List + (guess.Due.HasValue ? ", " + DueList.When(guess, DateTime.Now) : "") + (guess.Repeat.Length > 0 ? ", repeats " + guess.Repeat : "");
             };
@@ -361,7 +370,7 @@ namespace Dayline
             string more = DueList.Extras(item, now);
             if (more.Length > 0) parts.Add(more.Replace(", ", " · "));
             bool hot = item.IsOverdue(now) || item.Has("missing") || (item.Due.HasValue && item.Due.Value.Date == now.Date && item.Kind != "review");
-            text.Children.Add(Ui.Wrapped(Ui.T(string.Join(" · ", parts), 12, hot ? "Warn" : "Text3")));
+            if (parts.Count > 0) text.Children.Add(Ui.Wrapped(Ui.T(string.Join(" · ", parts), 12, hot ? "Warn" : "Text3")));
             var check = new CheckBox { Content = text, IsChecked = item.Done };
             AutomationProperties.SetName(check, item.Title);
             DueItem it = item;
@@ -375,6 +384,7 @@ namespace Dayline
             else if (item.Source == "Dayline") action = Ui.Btn("Remove", "SecondaryButton", () => { if (TaskRemoved != null) TaskRemoved(it); });
             if (action != null)
             {
+                action.Classes.Add("Small");
                 action.VerticalAlignment = VerticalAlignment.Top;
                 action.Margin = new Thickness(8, 0, 0, 0);
                 AutomationProperties.SetName(action, (item.Source == "Dayline" && item.Url == null ? "Remove " : "Open ") + item.Title);
@@ -405,7 +415,9 @@ namespace Dayline
             cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(340) });
 
             Control day = DayTimeline(plan, now, true);
-            cols.Children.Add(Section("Today", day));
+            Border todayCard = Section("Today", day);
+            todayCard.VerticalAlignment = VerticalAlignment.Top;
+            cols.Children.Add(todayCard);
 
             var right = new StackPanel();
             if (state.Extras.Highlight != null && !state.Extras.Highlight.Done)
@@ -617,11 +629,15 @@ namespace Dayline
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.Children.Add(Ui.T(Fmt.Time(g.Start), 13, "Free"));
+            TextBlock at = Ui.T(Fmt.Time(g.Start), 13, "Free");
+            at.VerticalAlignment = VerticalAlignment.Center;
+            grid.Children.Add(at);
             TextBlock t = Ui.T("Free for " + Fmt.Span(g.Length), 13.5, "Free");
+            t.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(t, 1);
             grid.Children.Add(t);
             Button add = Ui.Btn("Plan this time", "SecondaryButton", null);
+            add.Classes.Add("Small");
             AutomationProperties.SetName(add, "Plan the free time at " + Fmt.Time(g.Start));
             add.Click += (o, e) => FreeTimeMenu.Open(add, g, state.Extras.Due.Concat(state.Tasks.Where(x => !x.Done && !x.Due.HasValue)), state.Now,
                 idea => { if (GapFilled != null) GapFilled(g, idea); }, () => { focusQuickAdd = true; Rebuild(); });
@@ -670,11 +686,14 @@ namespace Dayline
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(Ui.T(WidgetKinds.Name(id), 14, "Text", detailed ? FontWeight.Medium : FontWeight.Normal));
-            if (detailed) text.Children.Add(Ui.Wrapped(Ui.T(WidgetKinds.Blurb(id), 12.5, "Text2")));
+            // On the Widgets page the section title already names it, so the row only describes it.
+            if (detailed) text.Children.Add(Ui.Wrapped(Ui.T(WidgetKinds.Blurb(id), 13, "Text2")));
+            else text.Children.Add(Ui.T(WidgetKinds.Name(id), 14, "Text"));
             row.Children.Add(text);
-            Button b = Ui.Btn(open ? "On desktop" : "Show", open ? "PrimaryButton" : "SecondaryButton", () => { if (WidgetToggled != null) WidgetToggled(id, !open); });
-            ToolTip.SetTip(b, open ? "Click to take it off the desktop" : "Pin it to the desktop");
+            Button b = Ui.Btn(open ? "Showing" : "Show", "SecondaryButton", () => { if (WidgetToggled != null) WidgetToggled(id, !open); });
+            b.Classes.Set("on", open);
+            b.MinWidth = 96;
+            ToolTip.SetTip(b, open ? "Click to hide it" : "Put it on the desktop");
             AutomationProperties.SetName(b, (open ? "Hide " : "Show ") + WidgetKinds.Name(id));
             b.VerticalAlignment = VerticalAlignment.Center;
             b.Margin = new Thickness(12, 0, 0, 0);
@@ -692,7 +711,7 @@ namespace Dayline
                 var stack = new StackPanel();
                 stack.Children.Add(WidgetToggleRow(w, true));
                 Control layer = OptionSegments("layer." + w, Opt("layer." + w, "desktop"),
-                    Tuple.Create("top", "On top"), Tuple.Create("normal", "Normal"), Tuple.Create("desktop", "On desktop"));
+                    Tuple.Create("top", "On top"), Tuple.Create("normal", "Normal"), Tuple.Create("desktop", "Behind windows"));
                 layer.Margin = new Thickness(0, 8, 0, 0);
                 stack.Children.Add(layer);
                 body.Children.Add(Section(WidgetKinds.Name(w), stack));
@@ -702,7 +721,7 @@ namespace Dayline
             manners.Children.Add(OptionCheck("hidefullscreen", true, "Hide widgets while a game or video is full screen", null));
             manners.Children.Add(OptionCheck("hidecapture", false, "Keep Dayline out of screen sharing and recordings", "Zoom, Teams, screenshots and recordings show what's behind it instead."));
             manners.Children.Add(OptionCheck("snap", true, "Snap widgets to screen edges and to each other", null));
-            body.Children.Add(Section("On the desktop", manners, "On top stays above other windows. Normal behaves like any window. On desktop sits under everything and stays when you press Win+D."));
+            body.Children.Add(Section("On the desktop", manners, "On top stays above other windows. Normal behaves like any window. Behind windows sits under everything and stays when you press Win+D."));
             return outer;
         }
 
@@ -1002,7 +1021,7 @@ namespace Dayline
             StackPanel body;
             StackPanel outer = PageShell("Settings", null, out body);
 
-            var themes = new UniformGrid { Columns = layout == "launcher" ? 2 : 5 };
+            var themes = new UniformGrid { Columns = layout == "launcher" ? 2 : 5, Margin = new Thickness(-6) };
             foreach (Skin s in Skin.All.Concat(Skin.More))
             {
                 Skin skin = s;
@@ -1013,7 +1032,7 @@ namespace Dayline
                 name.Margin = new Thickness(0, 8, 0, 0);
                 card.Children.Add(name);
                 card.Children.Add(Ui.Wrapped(Ui.T(s.Blurb, 12, "Text2")));
-                var pick = new RadioButton { Content = card, GroupName = "skin", IsChecked = on, Classes = { "CardChoice" }, Margin = new Thickness(0, 0, 12, 12) };
+                var pick = new RadioButton { Content = card, GroupName = "skin", IsChecked = on, Classes = { "CardChoice" } };
                 AutomationProperties.SetName(pick, s.Name + " theme");
                 pick.Checked += (o, e) => { if (SkinPicked != null) SkinPicked(skin.Id.ToString()); };
                 themes.Children.Add(pick);
@@ -1067,6 +1086,8 @@ namespace Dayline
             body.Children.Add(Section("Focus timer", focusBox));
             body.Children.Add(Section("Size", OptionSegments("zoom", Opt("zoom", "1"), Tuple.Create("0.9", "Smaller"), Tuple.Create("1", "Default"), Tuple.Create("1.15", "Larger"), Tuple.Create("1.3", "Largest")),
                 "The app also grows on its own when the window is large, such as full screen."));
+            body.Children.Add(Section("Adding tasks and habits", OptionSegments("add.style", Opt("add.style", "menu"), Tuple.Create("menu", "Show a menu of options"), Tuple.Create("type", "Go straight to typing")),
+                "What the Add button on To-do and Habits does first. The other way is always one click away."));
             // Google Tasks sync is on hold (Sam, 2026-12-16): the code stays, the section is hidden.
             body.Children.Add(Section("Bible toolkit", BibleSettings(), "When your Bible toolkit app is ready, it shares readings, memory verses and prayer items through a “Bible Toolkit Sync” folder in OneDrive, the same way Lyceum does. Ticking one here tells the toolkit."));
             body.Children.Add(Section("Share with a partner or study group", ShareSettings(), "Pick a folder everyone syncs, like a shared OneDrive folder. Each person's Dayline writes one small file there: the lists you share below, and what you're studying while a focus round runs. Nothing else leaves this computer."));

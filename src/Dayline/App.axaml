@@ -53,6 +53,7 @@
       <Setter Property="Background" Value="{DynamicResource Hover}"/>
       <Setter Property="Foreground" Value="{DynamicResource Text}"/>
     </Style>
+    <Style Selector="Button.IconButton:pressed"><Setter Property="Background" Value="{DynamicResource Pressed}"/></Style>
 
     <Style Selector="Button.RowButton">
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -63,6 +64,7 @@
     <Style Selector="Button.RowButton:pointerover">
       <Setter Property="Background" Value="{DynamicResource Hover}"/>
     </Style>
+    <Style Selector="Button.RowButton:pressed"><Setter Property="Background" Value="{DynamicResource Pressed}"/></Style>
 
     <Style Selector="Button.Plain">
       <Setter Property="Padding" Value="0"/>
@@ -80,8 +82,8 @@
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
-    <Style Selector="Button.PrimaryButton:pointerover"><Setter Property="Opacity" Value="0.9"/></Style>
-    <Style Selector="Button.PrimaryButton:pressed"><Setter Property="Opacity" Value="0.8"/></Style>
+    <Style Selector="Button.PrimaryButton:pointerover"><Setter Property="Background" Value="{DynamicResource PrimaryHover}"/></Style>
+    <Style Selector="Button.PrimaryButton:pressed"><Setter Property="Background" Value="{DynamicResource PrimaryPressed}"/></Style>
     <Style Selector="Button.PrimaryButton:disabled"><Setter Property="Opacity" Value="0.55"/></Style>
 
     <Style Selector="Button.SecondaryButton">
@@ -95,7 +97,23 @@
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
-    <Style Selector="Button.SecondaryButton:pointerover"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+    <Style Selector="Button.SecondaryButton:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Hover}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Text3}"/>
+    </Style>
+    <Style Selector="Button.SecondaryButton:pressed"><Setter Property="Background" Value="{DynamicResource Pressed}"/></Style>
+    <!-- A secondary button that's switched on: the same tint and accent edge as other chosen things. -->
+    <Style Selector="Button.SecondaryButton.on, Button.SecondaryButton.on:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Selected}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+    </Style>
+    <!-- A quieter size for buttons that sit inside a row of a list. -->
+    <Style Selector="Button.SecondaryButton.Small">
+      <Setter Property="Padding" Value="10,3"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
     <Style Selector="Button.SecondaryButton:disabled"><Setter Property="Opacity" Value="0.55"/></Style>
 
     <Style Selector="Button.NavButton">
@@ -105,7 +123,8 @@
       <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="12,9"/>
     </Style>
-    <Style Selector="Button.NavButton:pointerover:not(.on)"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+    <Style Selector="Button.NavButton:pointerover"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+    <Style Selector="Button.NavButton.on, Button.NavButton.on:pointerover"><Setter Property="Background" Value="{DynamicResource Selected}"/></Style>
 
     <!-- Text fields -->
     <Style Selector="TextBox.Field, TextBox.SecretField">
@@ -198,7 +217,7 @@
           <Border Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                   BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
             <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
-                              VerticalContentAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
+                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" Foreground="{TemplateBinding Foreground}"/>
           </Border>
         </ControlTemplate>
       </Setter>
@@ -211,10 +230,15 @@
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{DynamicResource Text}"/>
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Top"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
+      <Setter Property="Margin" Value="6"/>
     </Style>
-    <Style Selector="RadioButton.CardChoice:pointerover"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
-    <Style Selector="RadioButton.CardChoice:checked">
+    <Style Selector="RadioButton.CardChoice:pointerover"><Setter Property="BorderBrush" Value="{DynamicResource Text3}"/></Style>
+    <Style Selector="RadioButton.CardChoice:checked, RadioButton.CardChoice:checked:pointerover">
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+      <Setter Property="Background" Value="{DynamicResource Selected}"/>
       <Setter Property="BorderThickness" Value="2"/>
       <Setter Property="Padding" Value="9"/>
     </Style>
@@ -222,14 +246,48 @@
       <Setter Property="Foreground" Value="{DynamicResource Text2}"/>
       <Setter Property="FontSize" Value="12.5"/>
       <Setter Property="CornerRadius" Value="5"/>
-      <Setter Property="Padding" Value="8,4"/>
+      <Setter Property="Padding" Value="9,4"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
     <Style Selector="RadioButton.Segment:pointerover"><Setter Property="Foreground" Value="{DynamicResource Text}"/></Style>
+    <!-- The chosen segment is a raised pill on the track, like a native segmented control. -->
     <Style Selector="RadioButton.Segment:checked">
-      <Setter Property="Background" Value="{DynamicResource Hover}"/>
+      <Setter Property="Background" Value="{DynamicResource Surface}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
       <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+    </Style>
+
+    <!-- Weekday toggles in the habit form. -->
+    <Style Selector="ToggleButton.DayChip">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="MinWidth" Value="46"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource Text2}"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ToggleButton.DayChip:pointerover"><Setter Property="BorderBrush" Value="{DynamicResource Text3}"/></Style>
+    <Style Selector="ToggleButton.DayChip:checked, ToggleButton.DayChip:checked:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Selected}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="FontWeight" Value="Medium"/>
     </Style>
 
     <!-- Menus: a solid card with plain rows, never see-through. -->
