@@ -850,6 +850,9 @@ namespace Dayline
             name.KeyDown += (o, e) => { if (e.Key == Key.Enter) { e.Handled = true; Keyboard.ClearFocus(); } };
             nameRow.Children.Add(name);
             stack.Children.Add(nameRow);
+            TextBlock nameNote = Ui.Wrapped(Ui.T("Each computer needs its own name, so use one no one else in the group uses (like “Sam” here and “Sam Mac” on a second computer).", 12, "Text3"));
+            nameNote.Margin = new Thickness(0, 4, 0, 0);
+            stack.Children.Add(nameNote);
 
             stack.Children.Add(Ui.T("Lists to share", 13, "Text2", FontWeight.Medium));
             var shared = Opt("share.lists", "").Split('|').Where(l => l.Length > 0).ToList();
@@ -904,7 +907,8 @@ namespace Dayline
                     updateBusy = true; updateNote = "Downloading…"; Rebuild();
                     try
                     {
-                        await Updates.Download(p => Dispatcher.UIThread.Post(() => { updateNote = "Downloading… " + p + "%"; }));
+                        int shown = -10;
+                        await Updates.Download(p => Dispatcher.UIThread.Post(() => { if (p - shown < 10 && p < 100) return; shown = p; updateNote = "Downloading… " + p + "%"; Rebuild(); }));
                         updateNote = "Restarting into the new version…"; Rebuild();
                         Updates.ApplyAndRestart();
                     }

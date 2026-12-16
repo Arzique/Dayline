@@ -60,13 +60,37 @@ namespace Dayline
         string ShareName { get { string n = settings.Opt("share.name", ""); return n.Length > 0 ? n : Environment.UserName; } }
         List<string> SharedLists { get { return settings.Opt("share.lists", "").Split('|').Where(l => l.Length > 0).ToList(); } }
 
+        // The shared folder is usually in OneDrive, where opening a file can wait on a download, so the reading and
+        // writing happen off the UI thread; only applying what was read touches the task list.
+        bool shareReading;
+        string shareSeen = "";
+        readonly object shareLock = new object();
+
         void ReadShare()
         {
-            if (ShareFolder.Length == 0) { sharePeers = new List<SharePeer>(); sharedDue = new List<DueItem>(); return; }
+            string folder = ShareFolder;
+            if (folder.Length == 0)
+            {
+                if (sharePeers.Count > 0 || sharedDue.Count > 0) { sharePeers = new List<SharePeer>(); sharedDue = new List<DueItem>(); shareSeen = ""; Render(true); }
+                return;
+            }
+            if (shareReading) return;
+            shareReading = true;
             string myId = Share.FileId(ShareName);
-            try { sharePeers = Share.ReadOthers(ShareFolder, myId); }
-            catch (IOException) { return; }
-            catch (UnauthorizedAccessException) { return; }
+            Task.Run(() =>
+            {
+                try { return Share.ReadOthers(folder, myId); }
+                catch (Exception ex) { AppLog.Trace("share read: " + ex.Message); return null; }
+            }).ContinueWith(t => Dispatcher.UIThread.Post(() =>
+            {
+                shareReading = false;
+                if (t.Result != null && folder == ShareFolder) ApplyShare(t.Result, myId);
+            }));
+        }
+
+        void ApplyShare(List<SharePeer> peers, string myId)
+        {
+            sharePeers = peers;
             sharedDue = Share.SharedItems(sharePeers, SharedLists, tasks.DoneElsewhere);
 
             // Your own items someone else ticked: done here too, once (untick it and it stays open).
@@ -86,6 +110,11 @@ namespace Dayline
                 tasks.Meta["share.applied"] = string.Join("|", applied.Where(k => tasks.Items.Any(i => i.Key == k)));
                 TaskFile.Save(tasks);
             }
+
+            // Redraw only when something you'd see is different.
+            string seen = string.Join("|", sharedDue.Select(i => i.Key + (i.Done ? "+" : "-") + i.Title))
+                + "#" + string.Join("|", sharePeers.Select(p => p.Name + ":" + p.Studying + ":" + p.StudyingUntil + ":" + p.StudyBlocks.Count));
+            if (changed || seen != shareSeen) { shareSeen = seen; Render(true); }
         }
 
         void WriteShare()
@@ -94,7 +123,8 @@ namespace Dayline
             DateTime now = clock();
             var me = new SharePeer { Id = Share.FileId(ShareName), Name = ShareName, Updated = now };
             foreach (string list in SharedLists)
-                me.Lists[list] = tasks.Items.Where(i => i.Source == "Dayline" && string.Equals(i.List, list, StringComparison.OrdinalIgnoreCase) && (!i.Done || (i.DoneOn.HasValue && i.DoneOn.Value > now.AddDays(-7)))).ToList();
+                me.Lists[list] = tasks.Items.Where(i => i.Source == "Dayline" && string.Equals(i.List, list, StringComparison.OrdinalIgnoreCase) && (!i.Done || (i.DoneOn.HasValue && i.DoneOn.Value > now.AddDays(-7))))
+                    .Select(i => new DueItem { Key = i.Key, Title = i.Title, Done = i.Done, Due = i.Due, DateOnly = i.DateOnly }).ToList();   // copies: saved on another thread
             foreach (string k in tasks.DoneElsewhere.Where(k => k.StartsWith("share:", StringComparison.Ordinal))) me.Ticked.Add(k);
             if (focus != null && focus.Running && !focus.Resting && focus.EndsAt.HasValue)
             {
@@ -103,9 +133,15 @@ namespace Dayline
             }
             foreach (PlanBlock b in tasks.Blocks.Where(b => b.Start.Date == now.Date && (b.Kind == "study" || b.Kind == "review" || b.Kind == "focus")))
                 me.StudyBlocks.Add(Tuple.Create(b.Title, b.Start, b.End));
-            try { Share.Save(ShareFolder, me); }
-            catch (IOException ex) { AppLog.Trace("share: " + ex.Message); }
-            catch (UnauthorizedAccessException ex) { AppLog.Trace("share: " + ex.Message); }
+            string folder = ShareFolder;
+            Task.Run(() =>
+            {
+                lock (shareLock)
+                {
+                    try { Share.Save(folder, me); }
+                    catch (Exception ex) { AppLog.Trace("share write: " + ex.Message); }
+                }
+            });
         }
 
         LocalInbox inbox;
@@ -135,7 +171,7 @@ namespace Dayline
             bibleError = null;
             string chosen = settings.Opt("bible.folder", "");
             if (chosen == "off" || (UsesFiles && chosen.Length == 0)) { bible = new BibleToolkit.Feed(); bibleFolder = null; return; }
-            bibleFolder = chosen.Length > 0 ? (Directory.Exists(chosen) ? chosen : null) : BibleToolkit.FindFolder();
+            bibleFolder = chosen.Length > 0 ? (Directory.Exists(chosen) ? chosen : null) : BibleToolkit.FindFolderCached();
             try { bible = BibleToolkit.Read(bibleFolder); }
             catch (FormatException ex) { bibleError = ex.Message; }
             catch (IOException ex) { bibleError = "Couldn't read the Bible toolkit's folder: " + ex.Message; }
@@ -525,6 +561,7 @@ namespace Dayline
                 AppLog.Trace("canvas planner: " + item.Key + (done ? " done" : " not done"));
             }
             catch (CanvasException ex) { canvasError = ex.Message; Render(); }
+            catch (Exception ex) { AppLog.Trace("canvas planner: " + ex.Message); canvasError = "Couldn't reach Canvas to mark it done there."; Render(); }     // async void: never let one escape
         }
 
         // New feedback from a professor: a tray note once, and a line on the widget until it's opened.
@@ -567,7 +604,7 @@ namespace Dayline
         void ReadLyceum()
         {
             if (settings.LyceumFolder == "off") { lyceumDue = new List<DueItem>(); lyceumDecks = new List<LyceumDeck>(); lyceumPrep = new List<TestPrep>(); return; }
-            string folder = settings.LyceumFolder.Length > 0 ? settings.LyceumFolder : Lyceum.FindFolder();
+            string folder = settings.LyceumFolder.Length > 0 ? settings.LyceumFolder : Lyceum.FindFolderCached();
             try { lyceumDue = Lyceum.Read(folder, clock()); lyceumDecks = Lyceum.Decks(folder, clock()); lyceumPrep = Lyceum.Prep(Lyceum.DataFolder(), folder, clock()); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -790,7 +827,7 @@ namespace Dayline
         {
             bool firstRun = sources.Count == 0 && !settings.HasCanvas;
             return new SetupPanel(settings, firstRun || Autostart.IsEnabled, firstRun, SaveSetup, () => ShowApp(AppWindow.Page.Today),
-                () => OpenLink(SettingsPage), PreviewOpacity, Lyceum.FindFolder());
+                () => OpenLink(SettingsPage), PreviewOpacity, Lyceum.FindFolderCached());
         }
 
         void BuildApp()

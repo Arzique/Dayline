@@ -466,6 +466,14 @@ namespace Dayline
                 var clip = TopLevel.GetTopLevel(field)?.Clipboard;
                 if (clip == null) return;
                 e.Handled = true;       // paste by hand below, so a list or a picture can be handled first
+                try { await PasteInto(field, clip, list, now); }
+                catch (Exception ex) { Program.Trace("paste: " + ex.Message); }
+            };
+        }
+
+        async System.Threading.Tasks.Task PasteInto(TextBox field, Avalonia.Input.Platform.IClipboard clip, string list, DateTime now)
+        {
+            {
                 string text = await clip.GetTextAsync();
                 if (string.IsNullOrEmpty(text))
                 {
@@ -494,7 +502,7 @@ namespace Dayline
                 if (list != null) focusListAdd = list; else { todoDraft = ""; focusQuickAdd = true; }
                 Program.Trace("pasted " + lines.Count + " into " + into);
                 Rebuild();
-            };
+            }
         }
 
         static void InsertText(TextBox field, string text)

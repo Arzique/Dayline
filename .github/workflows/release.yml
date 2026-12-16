@@ -51,6 +51,7 @@ jobs:
           V: ${{ needs.version.outputs.version }}
         run: |
           dotnet tool install -g vpk --version "$VPK_VERSION"
+          export PATH="$PATH:$HOME/.dotnet/tools"
           vpk download github --repoUrl "https://github.com/$GITHUB_REPOSITORY" -c win -o Releases || true
           vpk pack -u Dayline -v "$V" -p publish -e Dayline.exe -c win --packTitle Dayline --packAuthors "Sam Fuller" -i tools/packaging/dayline.ico -o Releases
           ls Releases
@@ -70,6 +71,7 @@ jobs:
           V: ${{ needs.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          export PATH="$PATH:$HOME/.dotnet/tools"
           vpk upload github --repoUrl "https://github.com/$GITHUB_REPOSITORY" --token "$GH_TOKEN" -c win -o Releases --publish --merge --releaseName "Dayline $V" --tag "v$V" --targetCommitish "$GITHUB_SHA"
           cp Releases/Dayline-win-Setup.exe Dayline-Windows-Setup.exe
           gh release upload "v$V" Dayline-Windows-Setup.exe --clobber --repo "$GITHUB_REPOSITORY"
@@ -85,7 +87,7 @@ jobs:
             runner: macos-latest
             name: Dayline-Mac-AppleSilicon.pkg
           - rid: osx-x64
-            runner: macos-13
+            runner: macos-15-intel   # macos-13 was retired in December 2025
             name: Dayline-Mac-Intel.pkg
     runs-on: ${{ matrix.runner }}
     steps:

@@ -426,6 +426,16 @@ namespace Dayline
             public DateTime? Updated;
         }
 
+        static string cached;
+        static DateTime cachedAt;
+
+        // FindFolder walks folders; the app reads every few minutes, so it reuses the answer for ten.
+        public static string FindFolderCached()
+        {
+            if (DateTime.Now - cachedAt > TimeSpan.FromMinutes(10) || (cached != null && !Directory.Exists(cached))) { cached = FindFolder(); cachedAt = DateTime.Now; }
+            return cached;
+        }
+
         public static string FindFolder()
         {
             foreach (string root in new[] { "OneDriveCommercial", "OneDrive", "OneDriveConsumer" }.Select(Environment.GetEnvironmentVariable)
@@ -572,7 +582,7 @@ namespace Dayline
         // FindFolder walks folders, so the app window asks this instead every minute.
         public static string FindFolderCached()
         {
-            if (cached == null || DateTime.Now - cachedAt > TimeSpan.FromMinutes(10)) { cached = FindFolder(); cachedAt = DateTime.Now; }
+            if (DateTime.Now - cachedAt > TimeSpan.FromMinutes(10) || (cached != null && !Directory.Exists(cached))) { cached = FindFolder(); cachedAt = DateTime.Now; }
             return cached;
         }
 
