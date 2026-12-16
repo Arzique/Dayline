@@ -205,6 +205,8 @@ namespace Dayline
             Rebuild();
         }
 
+        bool scrollTopNext;                    // the next redraw opens something at the top of the page, so go there
+
         void Rebuild()
         {
             foreach (var kv in navButtons)
@@ -218,8 +220,9 @@ namespace Dayline
             RefreshSync();
             ApplyTitleBar();
             // A new page starts at the top; redrawing the same page (a theme or layout pick) stays where you were.
-            Vector keep = scroller != null && scrolledPage == page ? (carried ?? scroller.Offset) : new Vector(0, 0);
+            Vector keep = scroller != null && scrolledPage == page && !scrollTopNext ? (carried ?? scroller.Offset) : new Vector(0, 0);
             carried = null;
+            scrollTopNext = false;
             scrolledPage = page;
             holdScroll = true;
             switch (page)

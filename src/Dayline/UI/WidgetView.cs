@@ -1068,7 +1068,7 @@ namespace Dayline
             stack.Children.Add(label);
             stack.Children.Add(sub);
             var overlay = new Border { Child = stack, Margin = new Thickness(ShadowPad), CornerRadius = card.CornerRadius, IsHitTestVisible = false, Opacity = 0 };
-            overlay.SetResourceReference(Border.BackgroundProperty, Look == SkinId.Departures ? "Accent" : "Panel");
+            overlay.SetResourceReference(Border.BackgroundProperty, Look == SkinId.Departures ? "Accent" : "MenuBg");
             AutomationProperties.SetName(overlay, text);
             Children.Add(overlay);
             Program.Trace("celebrate: " + text);

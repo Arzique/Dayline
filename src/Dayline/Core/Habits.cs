@@ -12,6 +12,7 @@ namespace Dayline
     {
         public string Key = "h" + Guid.NewGuid().ToString("N").Substring(0, 10);
         public string Name = "";
+        public string Description = "";     // optional, shown under the name
         public string Kind = "check";       // check, count, timer (minutes), since (days since last time)
         public int Target = 1;              // per day: 1 for a check, 8 glasses, 20 minutes
         public string Unit = "";            // "glasses", shown as "5 of 8 glasses"
@@ -195,7 +196,7 @@ namespace Dayline
         {
             yield return string.Join("\t", "H", Key, esc(Name), Kind, Target.ToString(CultureInfo.InvariantCulture), esc(Unit),
                 PerWeek.ToString(CultureInfo.InvariantCulture), EveryDays.ToString(CultureInfo.InvariantCulture), Part, D(Created),
-                LastReset.HasValue ? D(LastReset.Value) : "", string.Join(",", Bests.Select(b => b.ToString(CultureInfo.InvariantCulture))));
+                LastReset.HasValue ? D(LastReset.Value) : "", string.Join(",", Bests.Select(b => b.ToString(CultureInfo.InvariantCulture))), esc(Description));
             foreach (var l in Log.OrderBy(l => l.Key)) yield return string.Join("\t", "HL", Key, D(l.Key), l.Value.ToString(CultureInfo.InvariantCulture));
             foreach (DateTime r in Rest.OrderBy(r => r)) yield return string.Join("\t", "HR", Key, D(r));
             foreach (var n in Notes.OrderBy(n => n.Key)) yield return string.Join("\t", "HN", Key, D(n.Key), esc(n.Value));
@@ -214,6 +215,7 @@ namespace Dayline
                 DateTime d;
                 if (TryD(f[9], out d)) h.Created = d;
                 if (f.Length >= 11 && TryD(f[10], out d)) h.LastReset = d;
+                if (f.Length >= 13) h.Description = unesc(f[12]);
                 if (f.Length >= 12) foreach (string b in f[11].Split(',')) if (int.TryParse(b, NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) h.Bests.Add(n);
                 habits.Add(h);
                 return;

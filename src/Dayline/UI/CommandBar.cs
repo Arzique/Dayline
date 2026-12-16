@@ -46,7 +46,7 @@ namespace Dayline
             stack.Children.Add(top);
             stack.Children.Add(scroll);
             var card = new Border { Width = 620, CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Padding = new Thickness(14), Child = stack, Margin = new Thickness(20) };
-            card.SetResourceReference(Border.BackgroundProperty, "Panel");
+            card.SetResourceReference(Border.BackgroundProperty, "MenuBg");
             card.SetResourceReference(Border.BorderBrushProperty, "Line");
             card.Effect = new DropShadowDirectionEffect { BlurRadius = 24, ShadowDepth = 4, Direction = 270, Opacity = 0.3, Color = Colors.Black };
             card.SetResourceReference(Border.BackgroundProperty, "MenuBg");

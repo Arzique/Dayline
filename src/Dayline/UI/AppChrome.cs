@@ -194,7 +194,7 @@ namespace Dayline
             root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var paper = new Border { CornerRadius = new CornerRadius(8), Margin = new Thickness(28, 28, 0, 0), ClipToBounds = true, Child = Scroller() };
-            paper.SetResourceReference(Border.BackgroundProperty, "Panel");
+            paper.SetResourceReference(Border.BackgroundProperty, "MenuBg");
             paper.Effect = new DropShadowDirectionEffect { BlurRadius = 24, ShadowDepth = 8, Direction = 270, Opacity = 0.28, Color = Colors.Black };
             root.Children.Add(paper);
 
@@ -225,7 +225,7 @@ namespace Dayline
                 b.Margin = new Thickness(0, 0, 12, 0);
                 b.BorderThickness = new Thickness(open ? 2 : 1);
                 if (open) b.SetResourceReference(TemplatedControl.BorderBrushProperty, "Highlight");
-                b.SetResourceReference(TemplatedControl.BackgroundProperty, "Panel");
+                b.SetResourceReference(TemplatedControl.BackgroundProperty, "MenuBg");
                 AutomationProperties.SetName(b, (open ? "Take off the desktop: " : "Pin to the desktop: ") + WidgetKinds.Name(id));
                 shelf.Children.Add(b);
             }

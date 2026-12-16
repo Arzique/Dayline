@@ -284,7 +284,10 @@ namespace Dayline
             app.Update(state);
             string pageName = o.AppPage;
             if (pageName.StartsWith("welcome", StringComparison.OrdinalIgnoreCase) && pageName.Length > 7) { app.WelcomeStep = pageName[7] - '0'; pageName = "welcome"; }
+            bool form = pageName.EndsWith("-form", StringComparison.OrdinalIgnoreCase);
+            if (form) pageName = pageName.Substring(0, pageName.Length - 5);
             app.Show((AppWindow.Page)Enum.Parse(typeof(AppWindow.Page), pageName, true));
+            if (form) app.PreviewForm(now);
             var root = (Control)app.Content;
             app.Content = null;
             var frame = new Border { Child = root, Width = o.Layout == "launcher" ? 460 : o.Layout == "desk" ? 1200 : 1120, Height = o.Layout == "launcher" ? 640 : 780 };

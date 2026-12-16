@@ -27,6 +27,7 @@ namespace Dayline
         public int Minutes;                 // time estimate, 0 when unknown
         public int Priority;                // 1 high, 3 low, 0 normal
         public string Place = "";           // "@walmart": errands that can be batched
+        public string Details = "";         // Dayline tasks: free notes from the task form
         public bool Nag;                    // remind every 10 minutes from its time until ticked
         public static bool IsSchoolSource(string source) { return source == "Canvas" || source == "Lyceum"; }
         public DateTime? Added;             // when it was typed in, for "waiting 5 days"
@@ -782,6 +783,30 @@ namespace Dayline
             Canonical(own);
         }
 
+        // Saves a task filled in on the form: a new one is added, an existing one (same key) takes the form's fields.
+        public DueItem Put(DueItem form, DateTime now)
+        {
+            if (form.Title.Trim().Length == 0) return null;
+            DueItem own = Items.FirstOrDefault(i => i.Key == form.Key);
+            if (own == null)
+            {
+                own = new DueItem { Key = form.Key.Length > 0 ? form.Key : "t" + Guid.NewGuid().ToString("N").Substring(0, 12), Source = "Dayline", Added = now.Date };
+                Items.Add(own);
+            }
+            own.Title = form.Title.Trim();
+            own.Details = (form.Details ?? "").Replace("\r", "").Trim();
+            own.Course = form.Course ?? "";
+            own.Due = form.Due;
+            own.DateOnly = form.DateOnly;
+            own.Start = form.Start;
+            own.Minutes = Math.Max(0, form.Minutes);
+            own.Priority = form.Priority;
+            own.Place = (form.Place ?? "").Trim().TrimStart('@');
+            own.Repeat = form.Repeat ?? "";
+            Canonical(own);
+            return own;
+        }
+
         public void Remove(DueItem item) { Items.RemoveAll(i => i.Key == item.Key); }
 
         public void MoveTo(DueItem item, string list)
@@ -895,6 +920,7 @@ namespace Dayline
                     DateTime ad;
                     if (f.Length >= 14 && DateTime.TryParseExact(f[13], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out ad)) i.Added = ad;
                     if (f.Length >= 17) { i.GoogleId = f[14]; i.GoogleList = f[15]; i.GoogleSig = Unescape(f[16]); }
+                    if (f.Length >= 18) i.Details = Unescape(f[17]);
                     list.Items.Add(i);
                 }
                 else if (f[0] == "X" && f.Length == 2) list.DoneElsewhere.Add(f[1]);
@@ -936,7 +962,8 @@ namespace Dayline
                   .Append('\t').Append(Escape(i.Place))
                   .Append('\t').Append(i.Nag ? "nag" : "")
                   .Append('\t').Append(i.Added.HasValue ? i.Added.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "")
-                  .Append('\t').Append(i.GoogleId).Append('\t').Append(i.GoogleList).Append('\t').Append(Escape(i.GoogleSig)).Append('\n');
+                  .Append('\t').Append(i.GoogleId).Append('\t').Append(i.GoogleList).Append('\t').Append(Escape(i.GoogleSig))
+                  .Append('\t').Append(Escape(i.Details)).Append('\n');
             }
             foreach (string k in DoneElsewhere) sb.Append("X\t").Append(k).Append('\n');
             foreach (string l in Lists) sb.Append("L\t").Append(Escape(l)).Append('\n');

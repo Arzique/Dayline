@@ -83,6 +83,29 @@ static class DueTests
             TaskList back = TaskList.Parse(t.Serialize());
             Eq(back.Items[0].Repeat, "weekly");
         });
+        Case("Task form adds, edits and keeps details across a save", () =>
+        {
+            var t = new TaskList();
+            DueItem made = t.Put(new DueItem { Title = " Lab report ", Details = "graphs\r\nfrom Tuesday", Due = wed.Date.AddHours(17), Minutes = 90, Priority = 1, Place = "@library" }, wed);
+            Eq(t.Items.Count, 1);
+            Eq(made.Title, "Lab report");
+            Eq(made.Place, "library");
+            t.Put(new DueItem { Key = made.Key, Title = "Lab report v2", Details = "graphs\nfrom Tuesday" }, wed);
+            Eq(t.Items.Count, 1);
+            TaskList back = TaskList.Parse(t.Serialize());
+            Eq(back.Items[0].Title, "Lab report v2");
+            Eq(back.Items[0].Details, "graphs\nfrom Tuesday");
+            Eq(back.Items[0].Due, null);
+            Eq(t.Put(new DueItem { Title = "  " }, wed), null);
+        });
+        Case("Habit description survives a save", () =>
+        {
+            var t = new TaskList();
+            t.Habits.Add(new Habit { Name = "Water", Description = "with meals\tand between", Kind = "count", Target = 8 });
+            TaskList back = TaskList.Parse(t.Serialize());
+            Eq(back.Habits[0].Description, "with meals\tand between");
+            Eq(back.Habits[0].Target, 8);
+        });
         Case("Undated done tasks are cleared a week later", () =>
         {
             var t = new TaskList();

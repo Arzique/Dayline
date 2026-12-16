@@ -79,7 +79,7 @@ namespace Dayline
             List<string> lists = state.Lists;
             if (!lists.Contains(todoList)) todoList = TaskList.Inbox;
 
-            body.Children.Add(Section("Add a task", Capture(lists, now)));
+            body.Children.Add(Section(taskForm != null && !taskFormNew ? "Edit task" : "Add a task", Capture(lists, now)));
             if (undoText != null) body.Children.Add(UndoBar());
 
             var open = state.Tasks.Where(t => !t.Done || finishing.ContainsKey(t.Key)).ToList();
@@ -118,8 +118,22 @@ namespace Dayline
 
         // ---------------------------------------------------------------- capture
 
+        DueItem taskForm;                      // the task open in the fill-in form, null when it's closed
+        bool taskFormNew;
+
+        void OpenTaskForm(DueItem item, bool isNew) { taskForm = item; taskFormNew = isNew; scrollTopNext = true; Rebuild(); }
+
         Control Capture(List<string> lists, DateTime now)
         {
+            if (taskForm != null)
+                return Forms.Task(taskForm, lists, taskFormNew, now, saved =>
+                {
+                    bool isNew = taskFormNew;
+                    taskForm = null;
+                    if (isNew) todoDraft = "";
+                    Change(isNew ? null : "Saved " + Quote(saved.Title), t => t.Put(saved, now));
+                    Rebuild();
+                }, () => { taskForm = null; Rebuild(); });
             var host = new StackPanel();
 
             // Which list a plain task lands in.
@@ -184,9 +198,18 @@ namespace Dayline
             host.Children.Add(grid);
 
             var photoRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+            Button form = Ui.Btn("Fill in a form", "RowButton", () =>
+            {
+                DueItem start = todoDraft.Trim().Length > 0 ? Dayline.QuickAdd.Parse(todoDraft, now) : new DueItem();
+                if (start.Course.Length == 0 && todoList != TaskList.Inbox) start.Course = todoList;
+                start.Key = "";
+                OpenTaskForm(start, true);
+            });
+            form.Margin = new Thickness(-10, 0, 8, 0);
+            photoRow.Children.Add(form);
             Button photo = Ui.Btn(readingPhoto ? "Reading…" : "Add from a photo", "RowButton", () => PickPhoto(null));
             photo.IsEnabled = !readingPhoto;
-            photo.Margin = new Thickness(-10, 0, 8, 0);
+            photo.Margin = new Thickness(0, 0, 8, 0);
             ToolTip.SetTip(photo, "Pick a photo or screenshot of a list. You can also paste one here or drop it on this page.");
             photoRow.Children.Add(photo);
             if (photoNote != null)
@@ -642,6 +665,7 @@ namespace Dayline
             if (state.Extras.Highlight != null && state.Extras.Highlight.Key == item.Key && !item.Done) parts.Insert(0, "Today's highlight");
             if (parts.Count > 0)
                 text.Children.Add(Ui.T(string.Join(", ", parts), 12, item.IsOverdue(now) ? "Warn" : item.Due.HasValue && item.Due.Value.Date == now.Date && !item.Done ? "Accent" : "Text3"));
+            if (item.Details.Length > 0 && !item.Done) text.Children.Add(Ui.Wrapped(Ui.T(item.Details, 12.5, "Text2"), 2, 17));
             string link = state.Book.Get("link:" + item.Key);
             if (link.Length > 0 && !item.Done)
             {
@@ -733,7 +757,8 @@ namespace Dayline
         ContextMenu TaskMenu(DueItem item, List<string> lists, DateTime now)
         {
             var menu = NewMenu();
-            menu.Items.Add(MenuRow("Edit", () => { editingKey = item.Key; Rebuild(); }));
+            menu.Items.Add(MenuRow("Edit details", () => OpenTaskForm(item, false)));
+            menu.Items.Add(MenuRow("Retype", () => { editingKey = item.Key; Rebuild(); }));
             bool isHighlight = state.Extras.Highlight != null && state.Extras.Highlight.Key == item.Key;
             if (!item.Done)
                 menu.Items.Add(isHighlight

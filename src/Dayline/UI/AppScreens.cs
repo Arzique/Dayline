@@ -244,7 +244,7 @@ namespace Dayline
                     double y = Math.Min(height - 26, Math.Max(0, (item.Due.Value - top).TotalHours * HourHeight - 26));
                     var box = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(5, 3, 5, 3), Height = 24, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(2, y, 2, 0) };
                     box.SetResourceReference(Border.BorderBrushProperty, "Text3");
-                    box.SetResourceReference(Border.BackgroundProperty, "Panel");
+                    box.SetResourceReference(Border.BackgroundProperty, "MenuBg");
                     TextBlock t = Ui.T(item.Title + ", " + Fmt.Time(item.Due.Value).Replace(" AM", "").Replace(" PM", ""), 11, "Text2");
                     t.TextTrimming = TextTrimming.CharacterEllipsis;
                     box.Child = t;
@@ -272,7 +272,7 @@ namespace Dayline
         {
             var chip = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 2, 5, 2), Margin = new Thickness(0, 0, 0, 2) };
             chip.SetResourceReference(Border.BorderBrushProperty, strong ? "Text2" : "Line");
-            chip.SetResourceReference(Border.BackgroundProperty, "Panel");
+            chip.SetResourceReference(Border.BackgroundProperty, "MenuBg");
             TextBlock t = Ui.T(text, 11, "Text", strong ? FontWeight.Medium : FontWeight.Normal);
             t.TextTrimming = TextTrimming.CharacterEllipsis;
             chip.Child = t;

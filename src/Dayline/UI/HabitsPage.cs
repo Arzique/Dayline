@@ -20,6 +20,8 @@ namespace Dayline
     sealed partial class AppWindow
     {
         string habitDraft = "";
+        Habit habitForm;                       // the habit open in the fill-in form, null when it's closed
+        bool habitFormNew;
         string timingKey;                      // a timed habit that's running
         DateTime timingSince;
         string notingKey;                      // a habit whose note for today is being typed
@@ -35,7 +37,7 @@ namespace Dayline
             StackPanel body;
             StackPanel outer = PageShell("Habits", sub, out body);
 
-            body.Children.Add(Section("New habit", HabitAdd(), "Write it the way you'd say it: “Gym 3x a week”, “8 glasses of water”, “Read 20 min every evening”, “Stretch every other day”, or “Energy drink since” to count days since."));
+            body.Children.Add(Section(habitForm != null && !habitFormNew ? "Edit habit" : "New habit", HabitAdd(), habitForm != null ? null : "Write it the way you'd say it: “Gym 3x a week”, “8 glasses of water”, “Read 20 min every evening”, “Stretch every other day”, or “Energy drink since” to count days since."));
 
             foreach (var group in new[] { Tuple.Create("morning", "Morning"), Tuple.Create("afternoon", "Afternoon"), Tuple.Create("evening", "Evening"), Tuple.Create("any", "Any time") })
             {
@@ -57,8 +59,32 @@ namespace Dayline
             return outer;
         }
 
+        // For the preview images: the page with its form open.
+        public void PreviewForm(DateTime now)
+        {
+            if (page == Page.Habits) OpenHabitForm(new Habit { Name = "Water", Description = "A glass with each meal and one between", Kind = "count", Target = 8, Unit = "glasses" }, true);
+            else OpenTaskForm(new DueItem { Title = "Lab report", Details = "Graphs from Tuesday's run", Course = "School", Due = now.Date.AddDays(2).AddHours(17), Minutes = 90, Priority = 1 }, true);
+        }
+
+        void OpenHabitForm(Habit h, bool isNew) { habitForm = h; habitFormNew = isNew; scrollTopNext = true; Rebuild(); }
+
         Control HabitAdd()
         {
+            if (habitForm != null)
+                return Forms.Habit(habitForm, habitFormNew, saved =>
+                {
+                    bool isNew = habitFormNew;
+                    habitForm = null;
+                    if (isNew) { habitDraft = ""; Change(null, t => t.Habits.Add(saved)); }
+                    else Change(null, t =>
+                    {
+                        Habit x = t.Habits.FirstOrDefault(y => y.Key == saved.Key);
+                        if (x == null) return;
+                        x.Name = saved.Name; x.Description = saved.Description; x.Kind = saved.Kind; x.Target = saved.Target;
+                        x.Unit = saved.Unit; x.PerWeek = saved.PerWeek; x.EveryDays = saved.EveryDays; x.Part = saved.Part;
+                    });
+                    Rebuild();
+                }, () => { habitForm = null; Rebuild(); });
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -97,6 +123,11 @@ namespace Dayline
             var stack = new StackPanel();
             stack.Children.Add(grid);
             stack.Children.Add(preview);
+            Button form = Ui.Btn("Or fill in a form", "RowButton", () => OpenHabitForm(field.Text.Trim().Length > 0 ? Habit.Parse(field.Text, state.Now) : new Habit(), true));
+            form.SetResourceReference(TemplatedControl.ForegroundProperty, "Accent");
+            form.HorizontalAlignment = HorizontalAlignment.Left;
+            form.Margin = new Thickness(-6, 4, 0, 0);
+            stack.Children.Add(form);
             show();
             return stack;
         }
@@ -111,6 +142,7 @@ namespace Dayline
 
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(Ui.Wrapped(Ui.T(h.Name, 14.5, h.Met(now) ? "Text2" : "Text")));
+            if (h.Description.Length > 0) text.Children.Add(Ui.Wrapped(Ui.T(h.Description, 12.5, "Text2"), 2, 17));
             var parts = new List<string> { h.Kind == "since" ? "Best " + h.BestStreak(now) + " days" : h.Schedule(), h.Progress(now) };
             string streak = h.Kind == "since" ? "" : h.StreakText(now);
             if (streak.Length > 0) parts.Add(streak);
@@ -151,6 +183,7 @@ namespace Dayline
                     menu.Items.Add(h.Rested(now)
                         ? item("Undo rest day", () => Change(null, t => Find(t, h).Rest.Remove(now.Date)), "Text")
                         : item("Rest day today (keeps the streak)", () => Change(null, t => { Habit x = Find(t, h); x.Log.Remove(now.Date); x.Rest.Add(now.Date); }), "Text"));
+                menu.Items.Add(item("Edit habit", () => OpenHabitForm(h, false), "Text"));
                 menu.Items.Add(item(h.Notes.ContainsKey(now.Date) ? "Edit today's note" : "Add a note for today", () => { notingKey = h.Key; Rebuild(); }, "Text"));
                 if (h.Kind != "since" && h.On(now) > 0) menu.Items.Add(item("Clear today", () => Change(null, t => Find(t, h).Log.Remove(now.Date)), "Text"));
                 menu.Items.Add(new Separator { Classes = { "MenuLine" } });
