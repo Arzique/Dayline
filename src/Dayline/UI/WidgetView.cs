@@ -983,8 +983,7 @@ namespace Dayline
             var heading = new Grid { Margin = new Thickness(0, 0, 0, 3) };
             var label = new StackPanel { Orientation = Orientation.Horizontal };
             label.Children.Add(Ui.T("Due soon", 12, "Text3", FontWeight.Medium));
-            TextBlock chevron = Ui.T(dueOpen ? "" : "", 9, "Text3");
-            chevron.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
+            Control chevron = Icons.Make(dueOpen ? "" : "", 10, "Text3");
             chevron.Margin = new Thickness(6, 2, 0, 0);
             label.Children.Add(chevron);
             var toggle = new Button { Content = label, Classes = { "RowButton" }, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-10, -4, 0, -4) };
@@ -1321,8 +1320,7 @@ namespace Dayline
                 return;
             }
 
-            TextBlock chevron = Ui.T(open ? "" : "", 9, "Text3");
-            chevron.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
+            Control chevron = Icons.Make(open ? "" : "", 10, "Text3");
             chevron.Margin = new Thickness(8, 4, 0, 0);
             SetColumn(chevron, 3);
             grid.Children.Add(chevron);
@@ -1367,8 +1365,7 @@ namespace Dayline
         {
             var label = new StackPanel { Orientation = Orientation.Horizontal };
             label.Children.Add(Ui.T("Earlier today (" + plan.Earlier.Count + ")", 12, "Text3"));
-            TextBlock chevron = Ui.T(earlierOpen ? "" : "", 9, "Text3");
-            chevron.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
+            Control chevron = Icons.Make(earlierOpen ? "" : "", 10, "Text3");
             chevron.Margin = new Thickness(6, 3, 0, 0);
             label.Children.Add(chevron);
 

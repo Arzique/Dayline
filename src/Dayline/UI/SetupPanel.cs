@@ -142,7 +142,8 @@ namespace Dayline
             buttons.Children.Add(save);
             Children.Add(buttons);
 
-            Loaded += (s, e) => links.Focus();
+            // Only the very first run puts the cursor in the field: elsewhere it would scroll the page down to it.
+            if (firstRun) Loaded += (s, e) => links.Focus();
         }
 
         static Control Step(int n, params Inline[] text)

@@ -198,8 +198,7 @@ namespace Dayline
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var icon = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8) };
             icon.SetResourceReference(Border.BackgroundProperty, "Hover");
-            TextBlock i = Ui.T(glyph, 18, "Text2");
-            i.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
+            Control i = Icons.Make(glyph, 20, "Text2");
             i.HorizontalAlignment = HorizontalAlignment.Center;
             i.VerticalAlignment = VerticalAlignment.Center;
             icon.Child = i;

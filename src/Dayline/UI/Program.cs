@@ -241,6 +241,7 @@ namespace Dayline
             }
 
             var app = new AppWindow();
+            if (o.WindowWidth > 0) { app.Width = o.WindowWidth; app.Height = o.WindowHeight; }
             app.Focus = new FocusClock();
             app.Focus.Context = "Diff Eq HW 3";
             var blocks = new List<CalEvent>();

@@ -873,6 +873,7 @@ namespace Dayline
             center.Children.Add(what);
             ring.Children.Add(center);
             panel.Children.Add(ring);
+            if (f.Fresh && !f.Resting) { Control pick = FocusRing.LengthPicker(f, 14); pick.Margin = new Thickness(0, 14, 0, 0); panel.Children.Add(pick); }
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 20, 0, 0) };
             buttons.Children.Add(Ui.Btn(f.Running ? "Pause" : f.Fresh ? "Start" : "Resume", "PrimaryButton", f.Toggle));
@@ -883,7 +884,7 @@ namespace Dayline
                 buttons.Children.Add(end);
             }
             panel.Children.Add(buttons);
-            TextBlock note = Ui.Wrapped(Ui.T("25 minutes of focus, then a 5-minute break. Windows tells you when each one ends.", 12, "Text3"));
+            TextBlock note = Ui.Wrapped(Ui.T((int)FocusClock.Work.TotalMinutes + " minutes of focus, then a " + (int)FocusClock.Rest.TotalMinutes + "-minute break. Dayline tells you when each one ends. Change the lengths here or in Settings.", 12, "Text3"));
             note.TextAlignment = TextAlignment.Center;
             note.Margin = new Thickness(0, 16, 0, 0);
             panel.Children.Add(note);

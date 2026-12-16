@@ -187,7 +187,29 @@ namespace Dayline
     // One focus timer for the whole app: the desktop widget and the Study page both drive it.
     sealed class FocusClock
     {
-        public static readonly TimeSpan Work = TimeSpan.FromMinutes(25), Rest = TimeSpan.FromMinutes(5);
+        // Round and break lengths, from Settings (or the - and + buttons before a round starts).
+        public static TimeSpan Work = TimeSpan.FromMinutes(25), Rest = TimeSpan.FromMinutes(5);
+        public static readonly int[] Lengths = { 10, 15, 20, 25, 30, 45, 50, 60, 90 };
+        public Action<int> LengthChanged;       // minutes, so the controller can save it
+
+        public void SetLengths(int workMinutes, int restMinutes)
+        {
+            Work = TimeSpan.FromMinutes(Math.Max(1, Math.Min(180, workMinutes)));
+            Rest = TimeSpan.FromMinutes(Math.Max(1, Math.Min(60, restMinutes)));
+            if (!Running) remaining = Resting ? Rest : Work;
+            Fire();
+        }
+
+        // One step longer or shorter, before a round starts.
+        public void Nudge(int direction)
+        {
+            if (Running || Resting) return;
+            int now = (int)Work.TotalMinutes;
+            int next = direction > 0 ? Lengths.FirstOrDefault(m => m > now) : Lengths.LastOrDefault(m => m < now);
+            if (next == 0) return;
+            SetLengths(next, (int)Rest.TotalMinutes);
+            if (LengthChanged != null) LengthChanged(next);
+        }
         readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         DateTime? endsAt;
         TimeSpan remaining = Work;
@@ -224,7 +246,7 @@ namespace Dayline
                 if (endsAt.HasValue && DateTime.Now >= endsAt.Value)
                 {
                     if (!Resting) { if (roundsDay != DateTime.Today) { roundsDay = DateTime.Today; Rounds = 0; } Rounds++; }
-                    string done = Resting ? "Break's over. Ready for another round?" : "Nice work. Take a 5-minute break: " + BreakIdeas[DateTime.Now.Minute % BreakIdeas.Length].ToLowerInvariant();
+                    string done = Resting ? "Break's over. Ready for another round?" : "Nice work. Take a " + (int)Rest.TotalMinutes + "-minute break: " + BreakIdeas[DateTime.Now.Minute % BreakIdeas.Length].ToLowerInvariant();
                     if (!Resting && RoundDone != null) RoundDone((int)Work.TotalMinutes, Showing);
                     Resting = !Resting;
                     endsAt = null;
@@ -241,12 +263,21 @@ namespace Dayline
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         struct LastInput { public uint Size; public uint Time; }
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput info);
+        [System.Runtime.InteropServices.DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+        static extern double CGEventSourceSecondsSinceLastEventType(int source, uint eventType);
 
+        // How long since the last key press or mouse move, on Windows or a Mac.
         static TimeSpan IdleTime()
         {
-            var li = new LastInput { Size = 8 };
-            if (!GetLastInputInfo(ref li)) return TimeSpan.Zero;
-            return TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - li.Time));
+            try
+            {
+                if (OperatingSystem.IsMacOS()) return TimeSpan.FromSeconds(CGEventSourceSecondsSinceLastEventType(1, uint.MaxValue));
+                if (!OperatingSystem.IsWindows()) return TimeSpan.Zero;
+                var li = new LastInput { Size = 8 };
+                if (!GetLastInputInfo(ref li)) return TimeSpan.Zero;
+                return TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - li.Time));
+            }
+            catch (Exception) { return TimeSpan.Zero; }
         }
 
         public bool Running { get { return endsAt.HasValue; } }
@@ -325,6 +356,7 @@ namespace Dayline
             label.HorizontalAlignment = HorizontalAlignment.Center;
             label.TextTrimming = TextTrimming.CharacterEllipsis;
             Body.Children.Add(label);
+            if (clock.Fresh && !clock.Resting) { Control pick = FocusRing.LengthPicker(clock, 12); pick.Margin = new Thickness(0, 6, 0, 0); Body.Children.Add(pick); }
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) };
             Button go = Ui.Btn(clock.Running ? "Pause" : (clock.Fresh ? "Start" : "Resume"), "PrimaryButton", clock.Toggle);
@@ -338,6 +370,28 @@ namespace Dayline
 
     static class FocusRing
     {
+        // "−  25 min  +" before a round starts: pick the round length right where you start it.
+        public static Control LengthPicker(FocusClock clock, double size = 13)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Spacing = 6 };
+            Button less = Ui.Btn("−", "IconButton", () => clock.Nudge(-1));
+            Button more = Ui.Btn("+", "IconButton", () => clock.Nudge(1));
+            less.FontSize = more.FontSize = size + 3;
+            AutomationProperties.SetName(less, "Shorter rounds");
+            AutomationProperties.SetName(more, "Longer rounds");
+            ToolTip.SetTip(less, "Shorter rounds");
+            ToolTip.SetTip(more, "Longer rounds");
+            TextBlock len = Ui.T((int)FocusClock.Work.TotalMinutes + " min", size, "Text2");
+            len.VerticalAlignment = VerticalAlignment.Center;
+            len.MinWidth = 52;
+            len.TextAlignment = TextAlignment.Center;
+            Typography.SetNumeralAlignment(len, FontNumeralAlignment.Tabular);
+            row.Children.Add(less);
+            row.Children.Add(len);
+            row.Children.Add(more);
+            return row;
+        }
+
         public static string Clock(TimeSpan left)
         {
             return ((int)left.TotalMinutes).ToString("00", CultureInfo.InvariantCulture) + ":" + left.Seconds.ToString("00", CultureInfo.InvariantCulture);

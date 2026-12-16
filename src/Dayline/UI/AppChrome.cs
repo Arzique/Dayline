@@ -50,11 +50,49 @@ namespace Dayline
             content = new ContentControl { Focusable = false };
             syncLine = Ui.Wrapped(Ui.T(state.SyncText, 11.5, "Text3"));
             CanResize = true;
-            if (page == Page.Welcome) { Content = WelcomeChrome(); Size(1120, 740); return; }
-            if (layout == "desk") { Content = DeskChrome(); Size(1200, 780); }
+            if (page == Page.Welcome) { Content = Zoomed(WelcomeChrome(), 1120, 740); Size(1120, 740); return; }
+            if (layout == "desk") { Content = Zoomed(DeskChrome(), 1200, 780); Size(1200, 780); }
             else if (layout == "launcher") { Content = LauncherChrome(); PlaceLauncher(); }
-            else { Content = SidebarChrome(); Size(1120, 740); }
+            else { Content = Zoomed(SidebarChrome(), 1120, 740); Size(1120, 740); }
             if (!(layout == "launcher" ? LauncherPages : layout == "desk" ? DeskPages : SidebarPages).Contains(page) && page != Page.Settings) page = Page.Today;
+        }
+
+        // Everything grows with the window, so a maximized window on a big screen isn't a small page
+        // in a sea of space. "Size" in Settings scales on top of that.
+        LayoutTransformControl zoomHost;
+        double designW = 1120, designH = 740;
+
+        Control Zoomed(Control inner, double w, double h)
+        {
+            designW = w; designH = h;
+            zoomHost = new LayoutTransformControl { Child = inner };
+            ApplyZoom();
+            return zoomHost;
+        }
+
+        public double Zoom
+        {
+            get
+            {
+                double user;
+                if (!double.TryParse(Opt("zoom", "1"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out user)) user = 1;
+                double w = Bounds.Width > 0 ? Bounds.Width : Width, h = Bounds.Height > 0 ? Bounds.Height : Height;
+                if (double.IsNaN(w) || w <= 0) return user;
+                // Grow with the smaller of the two stretches, from 100% at the design size up to 160%.
+                double fit = Math.Min(w / designW, h / designH);
+                return Math.Round(Math.Max(1, Math.Min(1.6, fit)) * user, 3);
+            }
+        }
+
+        double appliedZoom;
+
+        void ApplyZoom()
+        {
+            if (zoomHost == null) return;
+            double z = Zoom;
+            if (Math.Abs(z - appliedZoom) < 0.01 && zoomHost.LayoutTransform != null) return;
+            appliedZoom = z;
+            zoomHost.LayoutTransform = new ScaleTransform(z, z);
         }
 
         void Size(double w, double h)
@@ -73,10 +111,21 @@ namespace Dayline
 
         bool wasLauncher;
 
+        ScrollViewer scroller;
+        Page scrolledPage = Page.Welcome;
+
+        Vector? carried;
+
         ScrollViewer Scroller()
         {
-            return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = content };
+            if (scroller != null) carried = scroller.Offset;      // a layout change keeps your place on the page
+            scroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = content };
+            // Focus moving into a field shouldn't scroll the page; only a click or Tab should.
+            scroller.AddHandler(RequestBringIntoViewEvent, (s, e) => { if (holdScroll) e.Handled = true; }, Avalonia.Interactivity.RoutingStrategies.Bubble);
+            return scroller;
         }
+
+        bool holdScroll;
 
         Control SidebarChrome()
         {

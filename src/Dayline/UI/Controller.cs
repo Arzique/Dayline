@@ -418,6 +418,7 @@ namespace Dayline
             settings.Save();
             ApplyDesktopRules();
             if (key.StartsWith("evening.", StringComparison.Ordinal)) ApplyTheme();
+            if (key.StartsWith("focus.", StringComparison.Ordinal)) ApplyFocusLengths();
             if (key == "weather.unit") { var ignored = RefreshWeather(true).ContinueWith(t => Dispatcher.UIThread.Post(() => Render(true))); }
             Render(true);
         }
@@ -1228,6 +1229,8 @@ namespace Dayline
             TrayIcon.SetIcons(Application.Current, new TrayIcons { tray });
             Notifier.Clicked = Peek;
             focus.Finished = msg => Notifier.Show("Focus timer", msg, 8000);
+            ApplyFocusLengths();
+            focus.LengthChanged = minutes => { settings.SetOpt("focus.minutes", minutes.ToString(CultureInfo.InvariantCulture)); settings.Save(); Render(true); };
             focus.RoundDone = (minutes, label) => { Review.AddFocus(tasks, clock(), minutes); TaskFile.Save(tasks); };
         }
 
@@ -1271,6 +1274,14 @@ namespace Dayline
             menu.Items.Add(new Separator());
             add("Quit Dayline", Quit);
             return menu;
+        }
+
+        void ApplyFocusLengths()
+        {
+            int work, rest;
+            if (!int.TryParse(settings.Opt("focus.minutes", "25"), out work)) work = 25;
+            if (!int.TryParse(settings.Opt("focus.break", "5"), out rest)) rest = 5;
+            focus.SetLengths(work, rest);
         }
 
         void Quit()

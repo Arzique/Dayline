@@ -146,6 +146,7 @@ namespace Dayline
             BuildChrome();
 
             Opened += (s, e) => ApplyTitleBar();
+            SizeChanged += (s, e) => ApplyZoom();
             Deactivated += (s, e) => HideLauncherWhenLeft();
             KeyDown += (s, e) =>
             {
@@ -188,6 +189,7 @@ namespace Dayline
             bool themeChanged = s.Skin != state.Skin || s.Mode != state.Mode;
             bool layoutChanged = s.Layout != layout;
             state = s;
+            ApplyZoom();
             if (!s.Welcomed && page != Page.Welcome) { page = Page.Welcome; layoutChanged = true; }
             if (layoutChanged || (themeChanged && layout == "desk"))
             {
@@ -215,6 +217,11 @@ namespace Dayline
             }
             RefreshSync();
             ApplyTitleBar();
+            // A new page starts at the top; redrawing the same page (a theme or layout pick) stays where you were.
+            Vector keep = scroller != null && scrolledPage == page ? (carried ?? scroller.Offset) : new Vector(0, 0);
+            carried = null;
+            scrolledPage = page;
+            holdScroll = true;
             switch (page)
             {
                 case Page.Today: content.Content = layout == "desk" ? DeskToday() : layout == "launcher" ? LauncherToday() : TodayPage(); break;
@@ -229,6 +236,13 @@ namespace Dayline
                 case Page.Widgets: content.Content = WidgetsPage(); break;
                 case Page.Settings: content.Content = SettingsPage(); break;
             }
+            if (scroller != null)
+            {
+                ScrollViewer sv = scroller;
+                sv.Offset = keep;
+                Dispatcher.UIThread.Post(() => { sv.Offset = keep; holdScroll = false; }, DispatcherPriority.Loaded);
+            }
+            else holdScroll = false;
         }
 
         // ---------------------------------------------------------------- shared pieces
@@ -611,7 +625,7 @@ namespace Dayline
             foreach (var c in choices)
             {
                 string id = c.Item1;
-                var r = new RadioButton { Content = c.Item2, GroupName = group, IsChecked = current == id, Classes = { "Segment" }, MinWidth = 96 };
+                var r = new RadioButton { Content = c.Item2, GroupName = group, IsChecked = current == id, Classes = { "Segment" }, MinWidth = choices.Length > 6 ? 72 : 96 };
                 AutomationProperties.SetName(r, c.Item2 + " for " + key);
                 r.Checked += (o, e) => { if (OptionChanged != null) OptionChanged(key, id); };
                 row.Children.Add(r);
@@ -757,7 +771,7 @@ namespace Dayline
             body.Children.Add(Section("App layout", LayoutChoices(), "How this window is arranged. Every layout has the same pages."));
 
             var modes = new StackPanel { Orientation = Orientation.Horizontal };
-            foreach (var m in new[] { Tuple.Create("system", "Match Windows"), Tuple.Create("light", "Light"), Tuple.Create("dark", "Dark"), Tuple.Create("schedule", "Dark in the evening") })
+            foreach (var m in new[] { Tuple.Create("system", Desktop.IsMac ? "Match macOS" : "Match Windows"), Tuple.Create("light", "Light"), Tuple.Create("dark", "Dark"), Tuple.Create("schedule", "Dark in the evening") })
             {
                 string id = m.Item1;
                 var r = new RadioButton { Content = m.Item2, GroupName = "mode", IsChecked = state.Mode == id, Classes = { "Segment" }, MinWidth = 120 };
@@ -789,7 +803,19 @@ namespace Dayline
             ((Control)restDays).Margin = new Thickness(0, 8, 0, 0);
             modesBox.Children.Add(restDays);
             body.Children.Add(Section("Finals and rest days", modesBox));
-            body.Children.Add(Section("Focus timer", OptionCheck("idlepause", true, "Pause when I step away", "After 5 minutes with no keyboard or mouse, the timer pauses and asks you to press start when you're back.")));
+            var focusBox = new StackPanel();
+            focusBox.Children.Add(Ui.T("Focus round", 14, "Text"));
+            focusBox.Children.Add(OptionSegments("focus.minutes", Opt("focus.minutes", "25"), FocusClock.Lengths.Select(m => Tuple.Create(m.ToString(CultureInfo.InvariantCulture), m + " min")).ToArray()));
+            TextBlock breakLabel = Ui.T("Break", 14, "Text");
+            breakLabel.Margin = new Thickness(0, 12, 0, 0);
+            focusBox.Children.Add(breakLabel);
+            focusBox.Children.Add(OptionSegments("focus.break", Opt("focus.break", "5"), new[] { 3, 5, 10, 15, 20 }.Select(m => Tuple.Create(m.ToString(CultureInfo.InvariantCulture), m + " min")).ToArray()));
+            Control idle = OptionCheck("idlepause", true, "Pause when I step away", "After 5 minutes with no keyboard or mouse, the timer pauses and asks you to press start when you're back.");
+            idle.Margin = new Thickness(0, 12, 0, 0);
+            focusBox.Children.Add(idle);
+            body.Children.Add(Section("Focus timer", focusBox));
+            body.Children.Add(Section("Size", OptionSegments("zoom", Opt("zoom", "1"), Tuple.Create("0.9", "Smaller"), Tuple.Create("1", "Default"), Tuple.Create("1.15", "Larger"), Tuple.Create("1.3", "Largest")),
+                "The app also grows on its own when the window is large, such as full screen."));
             body.Children.Add(Section("Google Tasks", GoogleSettings(), "Two-way sync for your own to-dos, so the Google Tasks app on your phone (or “Hey Google, add milk to my list”) reaches the desktop. School items from Canvas stay out of it. Lists match by name, and Google's “My Tasks” is To-do."));
             body.Children.Add(Section("Bible toolkit", BibleSettings(), "When your Bible toolkit app is ready, it shares readings, memory verses and prayer items through a “Bible Toolkit Sync” folder in OneDrive, the same way Lyceum does. Ticking one here tells the toolkit."));
             body.Children.Add(Section("Weather", WeatherSettings(), "From Open-Meteo, free and without an account. Only your town and its map location are sent. Shows the temperature on the widget and warns when rain lines up with a class."));
