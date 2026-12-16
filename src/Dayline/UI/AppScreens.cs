@@ -892,7 +892,7 @@ namespace Dayline
             right.Children.Add(Section("Today's plan", TodaysPlan(now)));
             right.Children.Add(Section("Spaced review", SpacedReview(now), "Add what you learned and it comes back to review 1, 3, 7, 14 and 30 days later. Ticking a review sends it to the next gap."));
             if (state.LyceumFolder == null)
-                left.Children.Add(Section("Lyceum not found", Ui.Wrapped(Ui.T("Dayline looks for the Lyceum Sync folder in your OneDrive. Turn on sync in a Lyceum app, or check the Lyceum setting under Settings.", 13.5, "Text2"))));
+                left.Children.Add(Section("Lyceum not found", Ui.Wrapped(Ui.T("Dayline reads Lyceum on this PC, or its Lyceum Sync folder in your OneDrive. Open Lyceum once (1.1.1 or later), turn on sync under Settings > Your data, or check the Lyceum setting under Settings.", 13.5, "Text2"))));
             else
             {
                 left.Children.Add(Section("Lyceum decks due", DeckList()));
