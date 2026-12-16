@@ -35,23 +35,25 @@ namespace Dayline
         }
 
         // Lyceum's window, wherever it was installed; Lyceum keeps one window, so a running copy just comes forward.
+        // With an item's key, Lyceum (1.1.1 and later) opens that subject at it: a course's due flashcards, a test's prep.
         // Without Lyceum installed, its download page.
-        public static void OpenLyceum()
+        public static void OpenLyceum(string key = null)
         {
+            string at = Lyceum.OpenArg(key);
             try
             {
                 if (IsMac)
                 {
                     string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                     foreach (string app in new[] { "/Applications/Lyceum.app", System.IO.Path.Combine(home, "Applications", "Lyceum.app") })
-                        if (System.IO.Directory.Exists(app)) { var psi = new ProcessStartInfo("open"); psi.ArgumentList.Add(app); Process.Start(psi); return; }
+                        if (System.IO.Directory.Exists(app)) { var psi = new ProcessStartInfo("open"); psi.ArgumentList.Add(app); if (at != null) { psi.ArgumentList.Add("--args"); psi.ArgumentList.Add("--open"); psi.ArgumentList.Add(at); } Process.Start(psi); return; }
                 }
                 else if (IsWindows)
                 {
                     string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                     string programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
                     foreach (string exe in new[] { System.IO.Path.Combine(local, "Lyceum", "Lyceum.exe"), System.IO.Path.Combine(local, "Programs", "Lyceum", "Lyceum.exe"), System.IO.Path.Combine(programs, "Lyceum", "Lyceum.exe") })
-                        if (System.IO.File.Exists(exe)) { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true }); return; }
+                        if (System.IO.File.Exists(exe)) { var psi = new ProcessStartInfo(exe) { UseShellExecute = false }; if (at != null) { psi.ArgumentList.Add("--open"); psi.ArgumentList.Add(at); } Process.Start(psi); return; }
                 }
             }
             catch (Exception ex) { AppLog.Trace("open Lyceum: " + ex.Message); }
