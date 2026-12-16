@@ -1004,7 +1004,7 @@ namespace Dayline
                 case WidgetKinds.Due:
                     dueWidget = new DueWidget();
                     dueWidget.Toggled = Tick;
-                    dueWidget.Opened = item => { if (item.Url != null) OpenLink(item.Url); else if (item.Source == "Lyceum") Desktop.OpenLyceum(); };
+                    dueWidget.Opened = item => { if (item.Url != null) OpenLink(item.Url); else if (item.Source == "Lyceum") Desktop.OpenLyceum(item.Key); };
                     card = dueWidget;
                     break;
                 case WidgetKinds.Countdown:

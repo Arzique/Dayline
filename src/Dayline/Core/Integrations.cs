@@ -581,10 +581,23 @@ namespace Dayline
         // Lyceum's data folder on this computer (Windows %LOCALAPPDATA%\Lyceum, macOS ~/Library/Application Support/Lyceum, Linux ~/.local/share/Lyceum)
         public static string LocalFolder()
         {
-            string la = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            if (string.IsNullOrEmpty(la)) return null;
-            string d = Path.Combine(la, "Lyceum");
+            string d = DataFolder();
             return Directory.Exists(d) ? d : null;
+        }
+
+        // Where Lyceum should open for a Dayline item key, as "<subject>:<what>" for Lyceum's --open argument:
+        // lyceum:<subject>:<course>:review:<day> → subject:review:<course>; lyceum:<subject>:test:<id> → subject:prepare:<id>;
+        // lyceum:<subject>:assign:<id> → subject:test; anything else from Lyceum opens the subject.
+        public static string OpenArg(string key)
+        {
+            if (string.IsNullOrEmpty(key) || !key.StartsWith("lyceum:", StringComparison.Ordinal)) return null;
+            string[] p = key.Split(':');
+            if (p.Length < 2 || !Regex.IsMatch(p[1], "^[a-z]+$")) return null;
+            if (p.Length >= 4 && p[3] == "review" && Regex.IsMatch(p[2], "^[a-z0-9]+$")) return p[1] + ":review:" + p[2];
+            if (p.Length >= 3 && p[2] == "review") return p[1] + ":review";
+            if (p.Length >= 4 && p[2] == "test" && Regex.IsMatch(p[3], "^[A-Za-z0-9_-]+$")) return p[1] + ":prepare:" + p[3];
+            if (p.Length >= 3 && p[2] == "assign") return p[1] + ":test";
+            return p[1];
         }
 
         // ---- lyceum-summary.json (Lyceum 1.1.1 and later): courses you take, due cards per course, tests and assignments
@@ -968,7 +981,7 @@ namespace Dayline
                     string tid = Json.Str(u, "id") ?? Json.Str(u, "date");
                     var prep = new TestPrep
                     {
-                        Key = "lyceum:" + id + ":test:" + tid, Name = Json.Str(u, "name") ?? course + " test", Course = course, Date = date,
+                        Key = "lyceum:" + id + ":test:" + tid, Name = Json.Str(u, "name") ?? course + " test", Course = string.IsNullOrEmpty(Json.Str(u, "courseName")) ? course : Json.Str(u, "courseName"), Date = date,
                         Ready = Json.Get(u, "ready") == null ? (int?)null : Convert.ToInt32(Json.Get(u, "ready"), CultureInfo.InvariantCulture),
                         Next = next != null ? Json.Str(next, "title") ?? "" : ""
                     };

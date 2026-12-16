@@ -1172,7 +1172,7 @@ namespace Dayline
                 }
                 if (d.Source == "Lyceum" && LyceumOpened != null)
                 {
-                    Button open = Ui.Btn("Study in Lyceum", "SecondaryButton", () => LyceumOpened());
+                    Button open = Ui.Btn("Study in Lyceum", "SecondaryButton", () => LyceumOpened(d.Key));
                     open.HorizontalAlignment = HorizontalAlignment.Left;
                     open.Margin = new Thickness(0, 6, 0, 0);
                     t.Children.Add(open);

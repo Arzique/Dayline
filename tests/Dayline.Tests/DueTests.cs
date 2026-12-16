@@ -770,6 +770,15 @@ static class DueTests
             Eq(a.Due, new DateTime(2026, 12, 18));
             Eq(Lyceum.ParseSummary("{\"lyceumSync\":1,\"subject\":\"chemmaster\"}", wed) == null, true);
         });
+        Case("Lyceum items open Lyceum at the item", () =>
+        {
+            Eq(Lyceum.OpenArg("lyceum:physicsmaster:p1:review:2026-12-16"), "physicsmaster:review:p1");
+            Eq(Lyceum.OpenArg("lyceum:staticsmaster:review:2026-12-16"), "staticsmaster:review");
+            Eq(Lyceum.OpenArg("lyceum:physicsmaster:test:t1797459624322"), "physicsmaster:prepare:t1797459624322");
+            Eq(Lyceum.OpenArg("lyceum:staticsmaster:assign:a1"), "staticsmaster:test");
+            Eq(Lyceum.OpenArg("canvas:123"), null);
+            Eq(Lyceum.OpenArg("lyceum:bad name:test:1"), null);
+        });
     }
 
     static CalEvent E(int h1, int m1, int h2, int m2)
