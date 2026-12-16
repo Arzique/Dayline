@@ -3,18 +3,33 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+env:
+  AVALONIA_TELEMETRY_OPTOUT: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: macos-latest
+            rid: osx-arm64
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
       - name: Tests
-        shell: pwsh
-        run: ./build.ps1 -Test
+        run: dotnet run --project tests/Dayline.Tests -c Release
       - name: Build
-        shell: pwsh
-        run: ./build.ps1 -Out Dayline.exe
+        run: dotnet publish src/Dayline -c Release -r ${{ matrix.rid }} --self-contained -o out
+      - name: Screens
+        shell: bash
+        run: bash tools/previews.sh "out/Dayline" previews
       - uses: actions/upload-artifact@v4
         with:
-          name: Dayline-windows
-          path: Dayline.exe
+          name: previews-${{ matrix.rid }}
+          path: previews

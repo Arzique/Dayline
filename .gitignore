@@ -1,11 +1,8 @@
-*.exe
-*.pdb
 bin/
 obj/
+*.exe
+*.pdb
 .vs/
 *.user
-src/calcmaster/
-src/chemmaster/
-src/euler/
-src/kekule/
-src/varignon/
+/previews/
+/releases/
