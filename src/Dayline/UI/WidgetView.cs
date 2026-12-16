@@ -315,6 +315,13 @@ namespace Dayline
             }
             foreach (CalEvent e in plan.AllDay) AddRow(plan, e, "All day", false);
             if (Look == SkinId.Strip) body.Children.Add(DayStrip(plan));
+            if (Look == SkinId.Dial && plan.IsToday)
+            {
+                Control face = DialFace(plan, 210);
+                face.HorizontalAlignment = HorizontalAlignment.Center;
+                face.Margin = new Thickness(0, 4, 0, 10);
+                body.Children.Add(face);
+            }
             foreach (CalEvent e in plan.Current) body.Children.Add(Headline(plan, e));
             if (plan.Next != null) body.Children.Add(Headline(plan, plan.Next));
             AddNeeds(needs);
@@ -558,19 +565,7 @@ namespace Dayline
                 return box;
             }
 
-            if (Look == SkinId.Dial && plan.IsToday)
-            {
-                // The day's ring sits beside the headline, with the minutes in its middle.
-                var row = new Grid();
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.ColumnDefinitions.Add(new ColumnDefinition());
-                row.Children.Add(Dial(plan, e, 96));
-                panel.Margin = new Thickness(12, 0, 0, 0);
-                SetColumn(panel, 1);
-                row.Children.Add(panel);
-                box.Child = row;
-            }
-            else box.Child = panel;
+            box.Child = panel;
             return box;
         }
 
@@ -662,54 +657,136 @@ namespace Dayline
         }
 
         // A ring for 7 AM to 11 PM with an arc per event and a hand at the current time.
-        Control Dial(DayPlan plan, CalEvent focus, double size)
+        // The Day dial: the waking day as a clock face. Events sit around the ring at their true times, a hand points at
+        // now, and the middle counts down to whatever is on or next.
+        public static Control DialFace(DayPlan plan, double size)
         {
-            DateTime start = plan.Day.Date.AddHours(7), end = plan.Day.Date.AddHours(23);
-            double r = size / 2 - 7, c = size / 2;
-            var canvas = new Canvas { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Top };
-            var track = new Avalonia.Controls.Shapes.Ellipse { Width = 2 * r, Height = 2 * r, StrokeThickness = 9 };
+            DateTime start = plan.Day.Date.AddHours(6), end = plan.Day.Date.AddHours(24);
+            var all = plan.Earlier.Concat(plan.Current).Concat(plan.Next != null ? new[] { plan.Next } : new CalEvent[0]).Concat(plan.Later)
+                .Where(e => !e.AllDay).ToList();
+            CalEvent first = all.OrderBy(e => e.Start).FirstOrDefault();
+            if (first != null && first.Start < start) start = first.Start.Date.AddHours(Math.Max(0, first.Start.Hour));
+            double ring = Math.Max(8, size * 0.07);
+            double r = size / 2 - ring / 2 - 16, c = size / 2;
+            var canvas = new Canvas { Width = size, Height = size };
+
+            var face = new Avalonia.Controls.Shapes.Ellipse { Width = 2 * (r + ring / 2 + 10), Height = 2 * (r + ring / 2 + 10) };
+            face.SetResourceReference(Avalonia.Controls.Shapes.Shape.FillProperty, "Hover");
+            Canvas.SetLeft(face, c - face.Width / 2);
+            Canvas.SetTop(face, c - face.Height / 2);
+            canvas.Children.Add(face);
+            var track = new Avalonia.Controls.Shapes.Ellipse { Width = 2 * r, Height = 2 * r, StrokeThickness = ring };
             track.SetResourceReference(Avalonia.Controls.Shapes.Shape.StrokeProperty, "Rule");
             Canvas.SetLeft(track, c - r);
             Canvas.SetTop(track, c - r);
             canvas.Children.Add(track);
 
-            var all = plan.Earlier.Concat(plan.Current).Concat(plan.Next != null ? new[] { plan.Next } : new CalEvent[0]).Concat(plan.Later);
+            // Hour ticks, with a few hours named so the ring reads like a clock.
+            double hours = (end - start).TotalHours;
+            for (int h = 0; h <= (int)hours; h++)
+            {
+                DateTime at = start.AddHours(h);
+                if (at.Minute != 0) continue;
+                double ang = Frac(at, start, end) * 2 * Math.PI;
+                bool major = at.Hour % 3 == 0;
+                double r0 = r + ring / 2 + 2, r1 = r0 + (major ? 6 : 3);
+                var tick = new Avalonia.Controls.Shapes.Line
+                {
+                    StartPoint = new Point(c + r0 * Math.Sin(ang), c - r0 * Math.Cos(ang)),
+                    EndPoint = new Point(c + r1 * Math.Sin(ang), c - r1 * Math.Cos(ang)),
+                    StrokeThickness = major ? 1.5 : 1, StrokeLineCap = PenLineCap.Round
+                };
+                tick.SetResourceReference(Avalonia.Controls.Shapes.Shape.StrokeProperty, "Text3");
+                canvas.Children.Add(tick);
+                if (major && h < hours && size >= 160)
+                {
+                    TextBlock label = Ui.T(at.Hour == 12 ? "12" : (at.Hour % 12 == 0 ? "12" : (at.Hour % 12).ToString(CultureInfo.InvariantCulture)), 9.5, "Text3");
+                    if (at.Hour == 12) label.Text = "noon";
+                    if (at.Hour == 0) label.Text = "mid";
+                    double lr = r - ring / 2 - 10;
+                    label.Width = 30;
+                    label.TextAlignment = TextAlignment.Center;
+                    Canvas.SetLeft(label, c + lr * Math.Sin(ang) - 15);
+                    Canvas.SetTop(label, c - lr * Math.Cos(ang) - 7);
+                    canvas.Children.Add(label);
+                }
+            }
+
             foreach (CalEvent e in all)
             {
                 DateTime a = e.Start < start ? start : e.Start, b = e.End > end ? end : e.End;
                 if (b <= a) continue;
                 var arc = Arc(c, r, Frac(a, start, end), Frac(b, start, end));
-                arc.StrokeThickness = 9;
-                arc.Stroke = ThemeKit.Calendar(e.CalendarIndex);
+                arc.StrokeThickness = ring;
+                arc.StrokeLineCap = PenLineCap.Flat;
+                arc.Stroke = e.BlockKey != null ? ThemeKit.Res("Text3") : ThemeKit.Calendar(e.CalendarIndex);
                 if (e.End <= plan.Now) arc.Opacity = 0.35;
+                ToolTip.SetTip(arc, e.Title + "\n" + Fmt.Range(e.Start, e.End));
                 canvas.Children.Add(arc);
             }
+
             if (plan.Now > start && plan.Now < end)
             {
                 double ang = Frac(plan.Now, start, end) * 2 * Math.PI;
                 var hand = new Avalonia.Controls.Shapes.Line
                 {
-                    StartPoint = new Point(c + (r - 12) * Math.Sin(ang), c - (r - 12) * Math.Cos(ang)),
-                    EndPoint = new Point(c + (r + 6) * Math.Sin(ang), c - (r + 6) * Math.Cos(ang)),
+                    StartPoint = new Point(c + (r - ring / 2 - 4) * Math.Sin(ang), c - (r - ring / 2 - 4) * Math.Cos(ang)),
+                    EndPoint = new Point(c + (r + ring / 2 + 4) * Math.Sin(ang), c - (r + ring / 2 + 4) * Math.Cos(ang)),
                     StrokeThickness = 2.5, StrokeLineCap = PenLineCap.Round
                 };
-                hand.SetResourceReference(Avalonia.Controls.Shapes.Shape.StrokeProperty, "Text");
+                hand.SetResourceReference(Avalonia.Controls.Shapes.Shape.StrokeProperty, "Accent");
                 canvas.Children.Add(hand);
+                var dot = new Avalonia.Controls.Shapes.Ellipse { Width = 7, Height = 7 };
+                dot.SetResourceReference(Avalonia.Controls.Shapes.Shape.FillProperty, "Accent");
+                Canvas.SetLeft(dot, c + (r + ring / 2 + 4) * Math.Sin(ang) - 3.5);
+                Canvas.SetTop(dot, c - (r + ring / 2 + 4) * Math.Cos(ang) - 3.5);
+                canvas.Children.Add(dot);
             }
-            bool live = focus.Start <= plan.Now;
-            TimeSpan left = live ? focus.End - plan.Now : focus.Start - plan.Now;
-            int mins = Math.Max(1, (int)Math.Ceiling(left.TotalMinutes));
-            var mid = new StackPanel { Width = size, VerticalAlignment = VerticalAlignment.Center };
-            TextBlock big = Ui.T(mins >= 100 ? (mins / 60) + "h" : mins.ToString(CultureInfo.CurrentCulture), 24, null, FontWeight.Medium);
-            big.Foreground = ThemeKit.Calendar(focus.CalendarIndex);
+
+            // The middle: a countdown to what's on or next, or the time when the day is clear.
+            CalEvent focus = plan.Current.FirstOrDefault(e => !e.AllDay) ?? plan.Next;
+            var mid = new StackPanel { Width = size * 0.56, HorizontalAlignment = HorizontalAlignment.Center };
+            string bigText, unitText, whatText = "";
+            IBrush tint = null;
+            if (focus != null && plan.IsToday)
+            {
+                bool live = focus.Start <= plan.Now;
+                TimeSpan left = live ? focus.End - plan.Now : focus.Start - plan.Now;
+                int mins = Math.Max(1, (int)Math.Ceiling(left.TotalMinutes));
+                bigText = mins >= 100 ? Fmt.Span(TimeSpan.FromMinutes(mins)).Replace(" hr", "h").Replace(" min", "m") : mins.ToString(CultureInfo.CurrentCulture);
+                unitText = mins >= 100 ? (live ? "left" : "to go") : (live ? "min left" : "min to go");
+                whatText = (live ? "" : "until ") + focus.Title;
+                tint = ThemeKit.Calendar(focus.CalendarIndex);
+            }
+            else
+            {
+                bigText = Fmt.Time(plan.Now).Replace(" AM", "").Replace(" PM", "");
+                unitText = "day is clear";
+            }
+            TextBlock big = Ui.T(bigText, Math.Round(size * 0.11), "Text", FontWeight.Medium);
+            if (tint != null) big.Foreground = tint;
             big.HorizontalAlignment = HorizontalAlignment.Center;
             big.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
+            Typography.SetNumeralAlignment(big, FontNumeralAlignment.Tabular);
             mid.Children.Add(big);
-            TextBlock unit = Ui.T(mins >= 100 ? (live ? "left" : "to go") : (live ? "min left" : "min to go"), 10.5, "Text3");
+            TextBlock unit = Ui.T(unitText, 11, "Text2");
             unit.HorizontalAlignment = HorizontalAlignment.Center;
             mid.Children.Add(unit);
-            Canvas.SetTop(mid, c - 22);
+            if (whatText.Length > 0 && size >= 160)
+            {
+                TextBlock what = Ui.T(whatText, 11.5, "Text", FontWeight.Medium);
+                what.HorizontalAlignment = HorizontalAlignment.Center;
+                what.TextAlignment = TextAlignment.Center;
+                what.TextTrimming = TextTrimming.CharacterEllipsis;
+                what.MaxWidth = size * 0.5;
+                what.Margin = new Thickness(0, 2, 0, 0);
+                mid.Children.Add(what);
+            }
+            mid.Measure(new Size(size, size));
+            Canvas.SetLeft(mid, c - mid.Width / 2);
+            Canvas.SetTop(mid, c - mid.DesiredSize.Height / 2);
             canvas.Children.Add(mid);
+            AutomationProperties.SetName(canvas, "Day dial: " + unitText + (whatText.Length > 0 ? ", " + whatText : ""));
             return canvas;
         }
 
@@ -721,7 +798,8 @@ namespace Dayline
         static Avalonia.Controls.Shapes.Path Arc(double c, double r, double from, double to)
         {
             double a0 = from * 2 * Math.PI, a1 = Math.Max(to, from + 0.004) * 2 * Math.PI;
-            var fig = new PathFigure { StartPoint = new Point(c + r * Math.Sin(a0), c - r * Math.Cos(a0)) };
+            // An open, unfilled figure: closed, Avalonia would draw the chord too.
+            var fig = new PathFigure { StartPoint = new Point(c + r * Math.Sin(a0), c - r * Math.Cos(a0)), IsClosed = false, IsFilled = false };
             fig.Segments.Add(new ArcSegment { Point = new Point(c + r * Math.Sin(a1), c - r * Math.Cos(a1)), Size = new Size(r, r), IsLargeArc = a1 - a0 > Math.PI, SweepDirection = SweepDirection.Clockwise });
             return new Avalonia.Controls.Shapes.Path { Data = new PathGeometry { Figures = new PathFigures { fig } } };
         }

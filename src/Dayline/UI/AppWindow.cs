@@ -405,6 +405,13 @@ namespace Dayline
             cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(340) });
 
             var day = new StackPanel();
+            if (plan != null && ThemeKit.Current.Id == SkinId.Dial)
+            {
+                Control dial = WidgetView.DialFace(plan, 280);
+                dial.HorizontalAlignment = HorizontalAlignment.Center;
+                dial.Margin = new Thickness(0, 4, 0, 16);
+                day.Children.Add(dial);
+            }
             if (plan != null)
             {
                 foreach (CalEvent e in plan.AllDay) day.Children.Add(TimelineRow(e, now, "All day", false));
