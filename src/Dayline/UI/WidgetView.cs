@@ -39,7 +39,7 @@ namespace Dayline
     // The card: today's headline, what to have ready, the rest of the day, and a peek at tomorrow.
     sealed class WidgetView : Grid
     {
-        public const double CardWidth = 320;
+        public const double CardWidth = 336;
         public const double ShadowPad = 18;
         const double TimeColumn = 62;
 
@@ -911,12 +911,8 @@ namespace Dayline
             TextBlock label = Ui.Wrapped(Ui.T(item.Text, 13, item.Done ? "Text3" : "Text"));
             if (item.Done) label.TextDecorations = TextDecorations.Strikethrough;
             text.Children.Add(label);
-            if (!string.IsNullOrEmpty(item.Source) && !item.Done)
-            {
-                TextBlock source = Ui.T("for " + item.Source, 11.5, "Text3");
-                source.TextTrimming = TextTrimming.CharacterEllipsis;
-                text.Children.Add(source);
-            }
+            // Which class it's for goes in the tooltip: one line per thing keeps the list short.
+            if (!string.IsNullOrEmpty(item.Source)) ToolTip.SetTip(text, "For " + item.Source);
 
             var check = new CheckBox { Content = text, IsChecked = item.Done };
             AutomationProperties.SetName(check, item.Text);
@@ -1341,7 +1337,7 @@ namespace Dayline
             grid.Children.Add(mark);
 
             var text = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
-            TextBlock name = Ui.Wrapped(Ui.T(e.Title, Look == SkinId.Notebook ? 14.5 : 13.5, "Text", FontWeight.Medium), 2, 18);
+            TextBlock name = Ui.Wrapped(Ui.T(e.Title, Look == SkinId.Notebook ? 15 : 14, "Text", FontWeight.Medium), 2, 19);
             name.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
             text.Children.Add(name);
             string sub = open ? "" : e.BlockKey != null ? FreeTimeMenu.KindLabel(e.BlockKind) + ", " + Fmt.Range(e.Start, e.End) : SubLine(e, plan.Day);
@@ -1366,10 +1362,14 @@ namespace Dayline
                 // The board's status column: when to leave, or that it's on time.
                 string leave = LeaveBy(e, plan.Now, "Leave ");
                 bool soonLeave = leave.Length > 0 && (e.Start - plan.Now).TotalMinutes < 120;
-                TextBlock status = Ui.T(soonLeave ? leave.Replace(" AM", "").Replace(" PM", "") : "On time", 12.5, soonLeave ? (ThemeKit.IsDark ? "Accent" : "Warn") : "Text3", soonLeave ? FontWeight.Medium : FontWeight.Normal);
-                status.Margin = new Thickness(8, 1, 0, 0);
-                SetColumn(status, 3);
-                grid.Children.Add(status);
+                if (soonLeave)
+                {
+                    // The board only speaks up when it's time to go; "On time" on every row was noise.
+                    TextBlock status = Ui.T(leave.Replace(" AM", "").Replace(" PM", ""), 12.5, ThemeKit.IsDark ? "Accent" : "Warn", FontWeight.Medium);
+                    status.Margin = new Thickness(8, 1, 0, 0);
+                    SetColumn(status, 3);
+                    grid.Children.Add(status);
+                }
             }
 
             if (e.BlockKey != null)
@@ -1388,7 +1388,7 @@ namespace Dayline
 
             if (dim) grid.Opacity = 0.6;
 
-            Thickness pad = new Thickness(10, 6, 10, 6);
+            Thickness pad = new Thickness(10, 7, 10, 7);
             if (Look == SkinId.Lyceum && !e.AllDay)
             {
                 // Blocks sized by how long they last, so a three-hour lab looks long.
