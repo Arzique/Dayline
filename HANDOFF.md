@@ -1,43 +1,30 @@
 # Dayline handoff (2026-12-16)
 
-The build moved from Sam's PC (Remote Control) to a cloud thread. This branch holds the
-source as it was in `OneDrive/Apps-Games` when `Dayline-new.exe` was last built.
-Built exes, the other apps' source archives in `src/*/`, and any saved settings are not included.
+The app is now one Avalonia (.NET 10) codebase for Windows and Mac. The old WPF copy was removed; its history
+is in git. Built exes and saved settings are not in the repo.
 
-## Building
-- Windows: `.\build.ps1` uses the .NET Framework 4 `csc.exe` that ships with Windows (C#/WPF, no installs).
-  `.\build.ps1 -Test` builds and runs the calendar and due-date engine tests.
+## Layout
+- `src/Dayline/Core` calendar, due items, habits, Canvas/Lyceum/Bible/weather integrations, sharing (`Share.cs`).
+- `src/Dayline/UI` app window (pages split across `AppWindow`, `AppScreens`, `AppWelcome`, `AppChrome`,
+  `TodoPage`, `HabitsPage`, `ReviewPage`), widgets (`WidgetView`, `Widgets`), `Controller` (sync, timers).
+- `src/Dayline/Platform` OS glue: opening links and Lyceum, photo text (Windows OCR / macOS Vision), updates.
+- `tests/Dayline.Tests` engine tests (`dotnet run`, no test framework). `tools/previews.sh` renders every screen.
 - Design rules: `docs/design/dayline-ui-handoff.md`.
 
-## Done
-- Google Calendar (iCal address) sync, day agenda widget with collapsed view, leave-by time.
-- Full app with Sidebar layout, Desk board, Tray launcher (Ctrl+Alt+D), Week, Courses, Study and focus, first run, settings.
-- 9 themes selectable, widgets launched from the app.
-- Personal to-dos with lists and add-to-list, habits, routines, weekly review, free-time menu.
-- Canvas due items (needs a real token test), Lyceum sync through `.storage/Lyceum Sync`, Bible toolkit sync (`docs/bible-toolkit-sync.md`).
-- Photo capture (Windows OCR reads text into tasks).
-- Browser add-on for Chrome and Edge (`browser-addon/`), tested in Edge.
-- Google Tasks code exists but is on hold, as is email capture.
+## Releases
+- `.github/workflows/release.yml`, run by hand. Version comes from `src/Dayline/Dayline.csproj`; it skips a
+  version that already has a release. Assets: `Dayline-Windows-Setup.exe`, `Dayline-Mac-AppleSilicon.pkg`,
+  `Dayline-Mac-Intel.pkg`, plus Velopack's update files that Settings > About reads.
+- Not code-signed, so Windows SmartScreen and macOS Gatekeeper ask once (see README).
 
-## In progress when the PC thread stopped
-- Shared OneDrive folder: study together and partner lists.
-- Packaging: Windows Widgets board and PowerToys Command Palette (not started).
+## Settings keys worth knowing
+- Sharing: `share.folder`, `share.name`, `share.lists` (pipe-separated). Each computer writes
+  `<name>.dayline-share.json` in the folder.
+- Courses: `course.link.<name>` (auto/separate/Canvas key), `course.hide.<name>`.
+- Updates: `update.auto`.
 
-## Still to do
-1. Sam's fixes from testing:
-   - Rework the Desk board and Tray launcher layouts.
-   - Show a real Day dial.
-   - Let calendar items expand and be edited.
-   - Settings starts midway down and jumps back down after each click (theme, layout).
-   - Link Lyceum courses to Canvas courses, and choose which courses show.
-   - Scale the UI properly when full screen.
-   - Adjustable focus timer length.
-   - A small form (name, description, how often) for adding habits and items, alongside plain-language entry.
-   - To-do popout menu is too transparent.
-   - Cleaner, more substantial widgets.
-   - Weather icons and city search with suggestions.
-2. Sync study parts of Lyceum tests into Dayline; clicking a Lyceum, Canvas or Google Calendar item opens that item.
-3. Mac version (launch on Windows and Mac together).
-4. Final UI passover so the app feels smooth.
-5. Full review for bugs and inefficiencies, fix, repeat until clean.
-6. Release on GitHub like Lyceum, with easy in-app updating.
+## Not done, on purpose
+- Google Tasks sync and email capture: on hold (Sam). The Google Tasks code exists; its settings section is hidden.
+- Windows Widgets board and PowerToys Command Palette: both need a signed MSIX package identity, which an
+  unsigned GitHub release can't provide. Dayline's own desktop widgets and tray launcher cover the same use.
+- Canvas still needs a test with a real access token.
