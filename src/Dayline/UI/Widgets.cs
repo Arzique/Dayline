@@ -224,6 +224,7 @@ namespace Dayline
         }
         readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         DateTime? endsAt;
+        public DateTime? EndsAt { get { return endsAt; } }
         TimeSpan remaining = Work;
         public bool Resting { get; private set; }
         public string Label = "";            // what the session is for, if you picked something

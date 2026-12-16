@@ -82,7 +82,7 @@ namespace Dayline
             body.Children.Add(Section(taskForm != null && !taskFormNew ? "Edit task" : "Add a task", Capture(lists, now)));
             if (undoText != null) body.Children.Add(UndoBar());
 
-            var open = state.Tasks.Where(t => !t.Done || finishing.ContainsKey(t.Key)).ToList();
+            var open = state.Tasks.Concat(state.Shared).Where(t => !t.Done || finishing.ContainsKey(t.Key)).ToList();
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
@@ -673,9 +673,18 @@ namespace Dayline
                 open.Cursor = Cursors.Hand;
                 text.Children.Add(open);
             }
-            text.PointerReleased += (o, e) => { if (!item.Done) { editingKey = item.Key; Rebuild(); } };
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
+            if (item.Source == "Shared")
+            {
+                // Someone else's item on a shared list: tick it here; they change it in their own Dayline.
+                string from = item.Status.StartsWith("from:", StringComparison.Ordinal) ? item.Status.Substring(5) : "the group";
+                text.Children.Add(Ui.T("Added by " + from, 12, "Text3"));
+                text.Cursor = Cursors.Arrow;
+                ToolTip.SetTip(text, null);
+                return row;
+            }
+            text.PointerReleased += (o, e) => { if (!item.Done) { editingKey = item.Key; Rebuild(); } };
 
             Button more = Ui.Btn("", "IconButton", null);
             ToolTip.SetTip(more, "More");

@@ -885,6 +885,7 @@ namespace Dayline
             grid.Children.Add(timer);
 
             var right = new StackPanel();
+            if (state.Peers.Count > 0) right.Children.Add(Section("Study group", StudyGroup(now), "From your shared folder. Start a focus round and they see you're studying too."));
             right.Children.Add(Section("Today's plan", TodaysPlan(now)));
             right.Children.Add(Section("Spaced review", SpacedReview(now), "Add what you learned and it comes back to review 1, 3, 7, 14 and 30 days later. Ticking a review sends it to the next gap."));
             if (state.LyceumFolder == null)
@@ -1087,6 +1088,33 @@ namespace Dayline
             }
             else if (state.Decks.Any(d => d.Known >= 0)) list.Children.Add(Ui.T("Bars show how much of each deck you know", 12, "Text3"));
             return list;
+        }
+
+        Control StudyGroup(DateTime now)
+        {
+            var stack = new StackPanel { Spacing = 8 };
+            foreach (SharePeer p in state.Peers)
+            {
+                var row = new DockPanel();
+                var dot = new Avalonia.Controls.Shapes.Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 6, 10, 0), VerticalAlignment = VerticalAlignment.Top };
+                dot.SetResourceReference(Avalonia.Controls.Shapes.Shape.FillProperty, p.StudyingNow(now) ? "Accent" : "Rule");
+                DockPanel.SetDock(dot, Dock.Left);
+                row.Children.Add(dot);
+                var text = new StackPanel();
+                text.Children.Add(Ui.T(p.Name, 14, "Text", FontWeight.Medium));
+                string status;
+                if (p.StudyingNow(now)) status = "Studying" + (p.Studying.Length > 0 ? " " + p.Studying : "") + " until " + Fmt.Time(p.StudyingUntil.Value);
+                else
+                {
+                    var next = p.StudyBlocks.Where(b => b.Item3 > now && b.Item2.Date == now.Date).OrderBy(b => b.Item2).FirstOrDefault();
+                    status = next != null ? (next.Item2 <= now ? "In a study block until " + Fmt.Time(next.Item3) : "Plans to study " + Fmt.Range(next.Item2, next.Item3)) + ": " + next.Item1
+                        : p.Updated > now.AddMinutes(-15) ? "Not studying right now" : "Last seen " + (p.Updated.Date == now.Date ? Fmt.Time(p.Updated) : p.Updated.ToString("MMM d", CultureInfo.CurrentCulture));
+                }
+                text.Children.Add(Ui.Wrapped(Ui.T(status, 12.5, p.StudyingNow(now) ? "Accent" : "Text2")));
+                row.Children.Add(text);
+                stack.Children.Add(row);
+            }
+            return stack;
         }
 
         // Upcoming exams; Lyceum's tests also show how ready you are and the topics to study, weakest first.

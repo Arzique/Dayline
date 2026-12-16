@@ -147,6 +147,35 @@ static class DueTests
             var fallback = Lyceum.ParsePrep(new[] { Json.Parse(summary) }, new Dictionary<string, List<string>>(), new DateTime(2026, 12, 16));
             Eq(fallback[0].Parts[0].Label, "Friction");
         });
+        Case("Shared folder: lists, ticks and study status round-trip between two people", () =>
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-share-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            try
+            {
+                var sam = new SharePeer { Id = Share.FileId("Sam F."), Name = "Sam F.", Updated = wed };
+                sam.Lists["Groceries"] = new List<DueItem> { new DueItem { Key = "t1", Title = "Milk" }, new DueItem { Key = "t2", Title = "Eggs", Due = wed.Date, DateOnly = true } };
+                sam.Studying = "Statics"; sam.StudyingUntil = wed.AddMinutes(20);
+                Share.Save(dir, sam);
+                var alex = new SharePeer { Id = Share.FileId("Alex"), Name = "Alex", Updated = wed };
+                alex.Ticked.Add("share:samf:t1");
+                Share.Save(dir, alex);
+
+                Eq(Share.FileId("Sam F."), "samf");
+                var seenByAlex = Share.ReadOthers(dir, "alex");
+                Eq(seenByAlex.Count, 1);
+                Eq(seenByAlex[0].StudyingNow(wed), true);
+                var items = Share.SharedItems(seenByAlex, new[] { "groceries" }, new HashSet<string>());
+                Eq(items.Count, 2);
+                Eq(items[1].Due, wed.Date);
+                Eq(Share.SharedItems(seenByAlex, new[] { "Home" }, new HashSet<string>()).Count, 0);
+
+                var seenBySam = Share.ReadOthers(dir, "samf");
+                Eq(string.Join(",", Share.TickedByOthers(seenBySam, "samf")), "t1");
+                Eq(Share.Parse("{\"app\":\"Other\"}"), null);
+            }
+            finally { System.IO.Directory.Delete(dir, true); }
+        });
         Case("Habit description survives a save", () =>
         {
             var t = new TaskList();

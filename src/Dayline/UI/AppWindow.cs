@@ -46,6 +46,8 @@ namespace Dayline
         public Func<DateTime, DateTime, List<CalEvent>> Events;      // calendar events plus planned blocks, for any range
         public List<LyceumDeck> Decks = new List<LyceumDeck>();
         public List<TestPrep> Prep = new List<TestPrep>();         // Lyceum's upcoming tests, with what to study
+        public List<DueItem> Shared = new List<DueItem>();         // others' items on lists you share
+        public List<SharePeer> Peers = new List<SharePeer>();      // everyone else in the shared folder
         public Dictionary<string, string> Notes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public int TravelMinutes = 8;
         public int CalendarCount;
@@ -811,6 +813,66 @@ namespace Dayline
         string weatherNote;
         bool weatherBusy;
 
+        Control ShareSettings()
+        {
+            var stack = new StackPanel { Spacing = 8 };
+            string folder = Opt("share.folder", "");
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
+            var path = new TextBox { Classes = { "Field" }, FontSize = 13.5, Text = folder, Watermark = "No folder chosen", IsReadOnly = true };
+            AutomationProperties.SetName(path, "Shared folder");
+            row.Children.Add(path);
+            Button pick = Ui.Btn(folder.Length > 0 ? "Change…" : "Choose folder…", "SecondaryButton", async () =>
+            {
+                var picked = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = "Choose the folder you share", AllowMultiple = false });
+                string chosen = picked.Count > 0 ? Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(picked[0]) : null;
+                if (chosen != null && OptionChanged != null) OptionChanged("share.folder", chosen);
+            });
+            pick.Margin = new Thickness(8, 0, 0, 0);
+            Grid.SetColumn(pick, 1);
+            row.Children.Add(pick);
+            if (folder.Length > 0)
+            {
+                Button stop = Ui.Btn("Stop sharing", "SecondaryButton", () => { if (OptionChanged != null) OptionChanged("share.folder", ""); });
+                stop.Margin = new Thickness(8, 0, 0, 0);
+                Grid.SetColumn(stop, 2);
+                row.Children.Add(stop);
+            }
+            stack.Children.Add(row);
+            if (folder.Length == 0) return stack;
+
+            var nameRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            TextBlock nameLabel = Ui.T("Your name", 13, "Text2");
+            nameLabel.VerticalAlignment = VerticalAlignment.Center;
+            nameRow.Children.Add(nameLabel);
+            var name = new TextBox { Classes = { "Field" }, FontSize = 13.5, Width = 200, Text = Opt("share.name", ""), Watermark = Environment.UserName };
+            AutomationProperties.SetName(name, "Your name in the group");
+            name.LostFocus += (o, e) => { string v = (name.Text ?? "").Trim(); if (v != Opt("share.name", "") && OptionChanged != null) OptionChanged("share.name", v); };
+            name.KeyDown += (o, e) => { if (e.Key == Key.Enter) { e.Handled = true; Keyboard.ClearFocus(); } };
+            nameRow.Children.Add(name);
+            stack.Children.Add(nameRow);
+
+            stack.Children.Add(Ui.T("Lists to share", 13, "Text2", FontWeight.Medium));
+            var shared = Opt("share.lists", "").Split('|').Where(l => l.Length > 0).ToList();
+            var lists = new WrapPanel();
+            foreach (string l in state.Lists.Where(l => l != TaskList.Inbox))
+            {
+                string list = l;
+                var box = new CheckBox { Content = l, IsChecked = shared.Contains(l, StringComparer.OrdinalIgnoreCase), Margin = new Thickness(0, 0, 16, 0) };
+                box.IsCheckedChanged += (o, e) =>
+                {
+                    var now = Opt("share.lists", "").Split('|').Where(x => x.Length > 0 && !string.Equals(x, list, StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (box.IsChecked == true) now.Add(list);
+                    if (OptionChanged != null) OptionChanged("share.lists", string.Join("|", now));
+                };
+                lists.Children.Add(box);
+            }
+            stack.Children.Add(lists);
+            string who = state.Peers.Count == 0 ? "Nobody else has joined yet. Share the folder with them, and once their Dayline points at it too, their lists and study time show up here."
+                : "In this folder: " + string.Join(", ", state.Peers.Select(p => p.Name)) + ". A list with the same name on both sides is shared.";
+            stack.Children.Add(Ui.Wrapped(Ui.T(who, 12.5, "Text3")));
+            return stack;
+        }
+
         Control WeatherSettings()
         {
             var stack = new StackPanel();
@@ -959,6 +1021,7 @@ namespace Dayline
                 "The app also grows on its own when the window is large, such as full screen."));
             body.Children.Add(Section("Google Tasks", GoogleSettings(), "Two-way sync for your own to-dos, so the Google Tasks app on your phone (or “Hey Google, add milk to my list”) reaches the desktop. School items from Canvas stay out of it. Lists match by name, and Google's “My Tasks” is To-do."));
             body.Children.Add(Section("Bible toolkit", BibleSettings(), "When your Bible toolkit app is ready, it shares readings, memory verses and prayer items through a “Bible Toolkit Sync” folder in OneDrive, the same way Lyceum does. Ticking one here tells the toolkit."));
+            body.Children.Add(Section("Share with a partner or study group", ShareSettings(), "Pick a folder everyone syncs, like a shared OneDrive folder. Each person's Dayline writes one small file there: the lists you share below, and what you're studying while a focus round runs. Nothing else leaves this computer."));
             body.Children.Add(Section("Weather", WeatherSettings(), "From Open-Meteo, free and without an account. Only your town and its map location are sent. Shows the temperature on the widget and warns when rain lines up with a class."));
             body.Children.Add(Section("Your day ends at", OptionSegments("dayends", Opt("dayends", "22:00"),
                 Tuple.Create("21:00", "9 PM"), Tuple.Create("22:00", "10 PM"), Tuple.Create("23:00", "11 PM"), Tuple.Create("24:00", "Midnight")),

@@ -50,7 +50,63 @@ namespace Dayline
         BibleToolkit.Feed bible = new BibleToolkit.Feed();
         string bibleFolder, bibleError;
         bool googleFailed;
-        IEnumerable<DueItem> Outside { get { return canvasDue.Concat(lyceumDue).Concat(bible.Items); } }
+        IEnumerable<DueItem> Outside { get { return canvasDue.Concat(lyceumDue).Concat(bible.Items); } }      // shared list items stay on the To-do page
+
+        // ---------------------------------------------------------------- sharing through a synced folder
+
+        List<SharePeer> sharePeers = new List<SharePeer>();
+        List<DueItem> sharedDue = new List<DueItem>();
+        string ShareFolder { get { return settings.Opt("share.folder", ""); } }
+        string ShareName { get { string n = settings.Opt("share.name", ""); return n.Length > 0 ? n : Environment.UserName; } }
+        List<string> SharedLists { get { return settings.Opt("share.lists", "").Split('|').Where(l => l.Length > 0).ToList(); } }
+
+        void ReadShare()
+        {
+            if (ShareFolder.Length == 0) { sharePeers = new List<SharePeer>(); sharedDue = new List<DueItem>(); return; }
+            string myId = Share.FileId(ShareName);
+            try { sharePeers = Share.ReadOthers(ShareFolder, myId); }
+            catch (IOException) { return; }
+            catch (UnauthorizedAccessException) { return; }
+            sharedDue = Share.SharedItems(sharePeers, SharedLists, tasks.DoneElsewhere);
+
+            // Your own items someone else ticked: done here too, once (untick it and it stays open).
+            string appliedText;
+            tasks.Meta.TryGetValue("share.applied", out appliedText);
+            var applied = new HashSet<string>((appliedText ?? "").Split('|').Where(k => k.Length > 0), StringComparer.Ordinal);
+            bool changed = false;
+            foreach (string key in Share.TickedByOthers(sharePeers, myId))
+            {
+                if (!applied.Add(key)) continue;
+                DueItem own = tasks.Items.FirstOrDefault(i => i.Key == key && !i.Done);
+                if (own != null) tasks.SetDone(own, true, clock());
+                changed = true;
+            }
+            if (changed)
+            {
+                tasks.Meta["share.applied"] = string.Join("|", applied.Where(k => tasks.Items.Any(i => i.Key == k)));
+                TaskFile.Save(tasks);
+            }
+        }
+
+        void WriteShare()
+        {
+            if (ShareFolder.Length == 0) return;
+            DateTime now = clock();
+            var me = new SharePeer { Id = Share.FileId(ShareName), Name = ShareName, Updated = now };
+            foreach (string list in SharedLists)
+                me.Lists[list] = tasks.Items.Where(i => i.Source == "Dayline" && string.Equals(i.List, list, StringComparison.OrdinalIgnoreCase) && (!i.Done || (i.DoneOn.HasValue && i.DoneOn.Value > now.AddDays(-7)))).ToList();
+            foreach (string k in tasks.DoneElsewhere.Where(k => k.StartsWith("share:", StringComparison.Ordinal))) me.Ticked.Add(k);
+            if (focus != null && focus.Running && !focus.Resting && focus.EndsAt.HasValue)
+            {
+                me.Studying = focus.Label.Length > 0 ? focus.Label : focus.Context;
+                me.StudyingUntil = focus.EndsAt;
+            }
+            foreach (PlanBlock b in tasks.Blocks.Where(b => b.Start.Date == now.Date && (b.Kind == "study" || b.Kind == "review" || b.Kind == "focus")))
+                me.StudyBlocks.Add(Tuple.Create(b.Title, b.Start, b.End));
+            try { Share.Save(ShareFolder, me); }
+            catch (IOException ex) { AppLog.Trace("share: " + ex.Message); }
+            catch (UnauthorizedAccessException ex) { AppLog.Trace("share: " + ex.Message); }
+        }
 
         LocalInbox inbox;
 
@@ -183,6 +239,7 @@ namespace Dayline
 
             ReadLyceum();
             ReadBible();
+            ReadShare();
             StartInbox();
             if (sources.Count > 0 || settings.HasCanvas) settings.Welcomed = true;      // already connected: no first-run steps
             if (!settings.Welcomed) { Render(true); ShowApp(AppWindow.Page.Welcome); }
@@ -275,6 +332,8 @@ namespace Dayline
             if (minute != shownMinute)
             {
                 if (minute % 5 == 0) ReadBible();
+                ReadShare();
+                WriteShare();
                 Render();
                 if (!UsesFiles && settings.Opt("weather.town", "").Length > 0 && DateTime.Now - weatherAt > TimeSpan.FromMinutes(60))
                     RefreshWeather(false).ContinueWith(t => Dispatcher.UIThread.Post(() => Render(true)));
@@ -421,6 +480,7 @@ namespace Dayline
             ApplyDesktopRules();
             if (key.StartsWith("evening.", StringComparison.Ordinal)) ApplyTheme();
             if (key.StartsWith("focus.", StringComparison.Ordinal)) ApplyFocusLengths();
+            if (key.StartsWith("share.", StringComparison.Ordinal)) { WriteShare(); ReadShare(); }
             if (key == "weather.unit") { var ignored = RefreshWeather(true).ContinueWith(t => Dispatcher.UIThread.Post(() => Render(true))); }
             Render(true);
         }
@@ -587,6 +647,7 @@ namespace Dayline
         void TasksChanged()
         {
             TaskFile.Save(tasks);
+            WriteShare();
             if (settings.HasGoogle && googleSoon == DateTime.MaxValue) googleSoon = DateTime.Now.AddSeconds(15);
             DateTime now = clock();
             int open = OpenToday(now);
@@ -846,6 +907,8 @@ namespace Dayline
                 Events = EventsBetween,
                 Decks = lyceumDecks,
                 Prep = lyceumPrep,
+                Shared = tasks.Overlay(sharedDue).ToList(),
+                Peers = sharePeers,
                 Notes = new Dictionary<string, string>(tasks.Notes, StringComparer.OrdinalIgnoreCase),
                 TravelMinutes = settings.TravelMinutes,
                 CalendarCount = settings.Urls.Count,
@@ -1264,6 +1327,8 @@ namespace Dayline
             TrayIcon.SetIcons(Application.Current, new TrayIcons { tray });
             Notifier.Clicked = Peek;
             focus.Finished = msg => Notifier.Show("Focus timer", msg, 8000);
+            bool wasRunning = false;
+            focus.Changed += () => { if (focus.Running != wasRunning) { wasRunning = focus.Running; WriteShare(); } };     // the study group sees you start and stop
             ApplyFocusLengths();
             focus.LengthChanged = minutes => { settings.SetOpt("focus.minutes", minutes.ToString(CultureInfo.InvariantCulture)); settings.Save(); Render(true); };
             focus.RoundDone = (minutes, label) => { Review.AddFocus(tasks, clock(), minutes); TaskFile.Save(tasks); };
