@@ -320,7 +320,7 @@ namespace Dayline
         Control LyceumRow()
         {
             if (state.LyceumFound == null)
-                return AccountRow("", "Lyceum", "Not found on this PC. Turn on sync in a Lyceum app and it shows up here.", null, null, false);
+                return AccountRow("", "Lyceum", "Not found on this PC. Open Lyceum once, or turn on its sync, and it shows up here.", null, null, false);
             int decks = state.Decks.Count;
             string sub = "Found on this PC, no sign-in needed." + (decks > 0 ? " " + decks + (decks == 1 ? " deck." : " decks.") : "");
             Control right = state.LyceumOff

@@ -563,7 +563,116 @@ namespace Dayline
                 string hit = Search(root, 3);
                 if (hit != null) return hit;
             }
-            return null;
+            // no sync folder: the Lyceum app's own data folder on this PC still has lyceum-summary.json
+            string local = LocalFolder();
+            return local != null && File.Exists(Path.Combine(local, SummaryFile)) ? local : null;
+        }
+
+        // Lyceum's data folder on this computer (Windows %LOCALAPPDATA%\Lyceum, macOS ~/Library/Application Support/Lyceum, Linux ~/.local/share/Lyceum)
+        public static string LocalFolder()
+        {
+            string la = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrEmpty(la)) return null;
+            string d = Path.Combine(la, "Lyceum");
+            return Directory.Exists(d) ? d : null;
+        }
+
+        // ---- lyceum-summary.json (Lyceum 1.1.1 and later): courses you take, due cards per course, tests and assignments
+        public const string SummaryFile = "lyceum-summary.json";
+
+        public sealed class Summary
+        {
+            public DateTime UpdatedAt;
+            public bool CoursesChosen;
+            public List<SummaryCourse> Courses = new List<SummaryCourse>();
+            public List<DueItem> Items = new List<DueItem>();
+        }
+        public sealed class SummaryCourse
+        {
+            public string Id = "", Name = "", Subject = "", App = "", AppId = "";
+            public bool Taking = true;
+            public int Due, Rated, Known;
+            public int? Cards;
+        }
+
+        static int Int(object o, string key) { int n; return int.TryParse(Json.Str(o, key), NumberStyles.Integer, CultureInfo.InvariantCulture, out n) ? n : 0; }
+
+        // Only the courses you take (every course until you pick some in Lyceum's Settings > Courses).
+        public static Summary ParseSummary(string json, DateTime now)
+        {
+            object root = Json.Parse(json);
+            if (Json.Str(root, "kind") != "lyceum-summary") return null;
+            var s = new Summary { CoursesChosen = Json.True(root, "coursesChosen") };
+            DateTime t;
+            if (DateTime.TryParse(Json.Str(root, "updatedAt"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out t)) s.UpdatedAt = t;
+            var names = new Dictionary<string, SummaryCourse>(StringComparer.OrdinalIgnoreCase);
+            foreach (object c in Json.Arr(Json.Get(root, "courses")))
+            {
+                int cards;
+                var sc = new SummaryCourse
+                {
+                    Id = Json.Str(c, "id") ?? "", Name = Json.Str(c, "name") ?? "", Subject = Json.Str(c, "subject") ?? "",
+                    App = Json.Str(c, "app") ?? "", AppId = Json.Str(c, "appId") ?? "",
+                    Taking = Json.Get(c, "taking") == null || Json.True(c, "taking"),
+                    Due = Int(c, "due"), Rated = Int(c, "rated"), Known = Int(c, "known"),
+                    Cards = int.TryParse(Json.Str(c, "cards"), NumberStyles.Integer, CultureInfo.InvariantCulture, out cards) ? cards : (int?)null
+                };
+                names[sc.AppId + ":" + sc.Id] = sc;
+                if (sc.Taking) s.Courses.Add(sc);
+            }
+            string day = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            foreach (SummaryCourse c in s.Courses.Where(c => c.Due > 0))
+                s.Items.Add(new DueItem
+                {
+                    Key = "lyceum:" + c.AppId + ":" + c.Id + ":review:" + day,
+                    Title = c.Due + (c.Due == 1 ? " flashcard" : " flashcards") + " to review",
+                    Course = c.Name, Source = "Lyceum", Kind = "review", Due = now.Date, DateOnly = true
+                });
+            foreach (object it in Json.Arr(Json.Get(root, "items")))
+            {
+                string appId = Json.Str(it, "appId") ?? "", course = Json.Str(it, "course") ?? "", date = Json.Str(it, "date");
+                SummaryCourse sc;
+                if (course.Length > 0 && names.TryGetValue(appId + ":" + course, out sc) && !sc.Taking) continue;
+                DateTime d;
+                if (string.IsNullOrEmpty(date) || !DateTime.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d)) continue;
+                if (d < now.Date) continue;
+                bool test = Json.Str(it, "type") != "assignment";
+                string name = Json.Str(it, "name"), id = Json.Str(it, "id") ?? date;
+                string courseName = Json.Str(it, "courseName");
+                if (string.IsNullOrEmpty(courseName)) courseName = Json.Str(it, "subject") ?? SubjectName(appId);
+                s.Items.Add(new DueItem
+                {
+                    // the same keys the subject snapshots gave, so ticks made in Dayline survive the switch
+                    Key = "lyceum:" + appId + ":" + (test ? "test:" : "assign:") + id,
+                    Title = string.IsNullOrEmpty(name) ? courseName + (test ? " test" : " assignment") : name,
+                    Course = courseName, Source = "Lyceum", Kind = test ? "exam" : "assignment", Due = d, DateOnly = true
+                });
+            }
+            return s;
+        }
+
+        // The newest lyceum-summary.json under the folder, or in Lyceum's data folder on this PC.
+        public static Summary FindSummary(string folder, DateTime now)
+        {
+            var files = new List<string>();
+            if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
+                files.AddRange(Directory.GetFiles(folder, SummaryFile, SearchOption.AllDirectories));
+            string local = LocalFolder();
+            if (local != null && File.Exists(Path.Combine(local, SummaryFile))) files.Add(Path.Combine(local, SummaryFile));
+            Summary best = null;
+            foreach (string f in files.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    Summary s = ParseSummary(File.ReadAllText(f), now);
+                    if (s != null && (best == null || s.UpdatedAt > best.UpdatedAt)) best = s;
+                }
+                catch (IOException) { }
+                catch (ArgumentException) { }
+                catch (InvalidOperationException) { }
+                catch (System.Text.Json.JsonException) { }
+            }
+            return best;
         }
 
         static string cached;
@@ -602,6 +711,8 @@ namespace Dayline
         public static List<DueItem> Read(string folder, DateTime now)
         {
             var items = new List<DueItem>();
+            Summary sum = FindSummary(folder, now);
+            if (sum != null) return sum.Items.GroupBy(i => i.Key).Select(g => g.First()).ToList();
             if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return items;
             var files = Directory.GetFiles(folder, "*.json", SearchOption.AllDirectories)
                 .Where(f => !Path.GetFileName(f).Contains(".conflict") && !Path.GetFileName(f).Equals("devices.json", StringComparison.OrdinalIgnoreCase));
@@ -621,6 +732,10 @@ namespace Dayline
         public static List<LyceumDeck> Decks(string folder, DateTime now)
         {
             var decks = new List<LyceumDeck>();
+            Summary sum = FindSummary(folder, now);
+            if (sum != null)
+                return sum.Courses.Select(c => new LyceumDeck { Subject = c.AppId, Course = c.Name, Total = c.Cards ?? c.Rated, Due = c.Due, Known = c.Known })
+                    .Where(d => d.Total > 0 || d.Due > 0).OrderByDescending(d => d.Due).ToList();
             if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return decks;
             foreach (string f in Directory.GetFiles(folder, "*.json", SearchOption.AllDirectories))
             {
