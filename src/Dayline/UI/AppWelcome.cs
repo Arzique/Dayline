@@ -270,7 +270,7 @@ namespace Dayline
 
         Control GoogleRow()
         {
-            var link = new TextBox { FontSize = 14 };
+            var link = new TextBox { FontSize = 14, Watermark = "https://calendar.google.com/calendar/ical/.../basic.ics" };
             Action add = async () =>
             {
                 if (CalendarLinkAdded == null || link.Text.Trim().Length == 0) return;
@@ -297,8 +297,8 @@ namespace Dayline
         {
             if (state.CanvasConnected)
                 return AccountRow("", "Canvas", "Courses, assignments and due dates", Connected("Connected, " + state.Courses.Count + (state.Courses.Count == 1 ? " course" : " courses")), null, false);
-            var site = new TextBox { FontSize = 14 };
-            var token = new TextBox { FontSize = 14, PasswordChar = (char)0x2022 };
+            var site = new TextBox { FontSize = 14, Watermark = "yourschool.instructure.com" };
+            var token = new TextBox { FontSize = 14, PasswordChar = (char)0x2022, Watermark = "Access token from Canvas > Account > Settings" };
             Action go = async () =>
             {
                 if (CanvasConnect == null) return;

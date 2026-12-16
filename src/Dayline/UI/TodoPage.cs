@@ -149,7 +149,7 @@ namespace Dayline
             }
             if (naming)
             {
-                var field = new TextBox { Classes = { "InlineField" }, FontSize = 13, MinWidth = 130, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+                var field = new TextBox { Classes = { "InlineField" }, FontSize = 13, MinWidth = 130, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Watermark = "List name" };
                 AutomationProperties.SetName(field, "New list name");
                 field.Loaded += (o, e) => field.Focus();
                 Action finish = () =>

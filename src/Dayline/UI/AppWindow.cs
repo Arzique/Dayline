@@ -361,7 +361,7 @@ namespace Dayline
             string more = DueList.Extras(item, now);
             if (more.Length > 0) parts.Add(more.Replace(", ", " · "));
             bool hot = item.IsOverdue(now) || item.Has("missing") || (item.Due.HasValue && item.Due.Value.Date == now.Date && item.Kind != "review");
-            text.Children.Add(Ui.T(string.Join(" · ", parts), 12, hot ? "Warn" : "Text3"));
+            text.Children.Add(Ui.Wrapped(Ui.T(string.Join(" · ", parts), 12, hot ? "Warn" : "Text3")));
             var check = new CheckBox { Content = text, IsChecked = item.Done };
             AutomationProperties.SetName(check, item.Title);
             DueItem it = item;

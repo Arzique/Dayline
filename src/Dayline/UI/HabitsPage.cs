@@ -95,7 +95,7 @@ namespace Dayline
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var field = new TextBox { Classes = { "Field" }, FontSize = 14, Text = habitDraft };
+            var field = new TextBox { Classes = { "Field" }, FontSize = 14, Text = habitDraft, Watermark = "Gym 3 times a week, or Water 8 glasses daily" };
             field.SetResourceReference(TemplatedControl.FontFamilyProperty, "BodyFont");
             AutomationProperties.SetName(field, "New habit");
             var preview = Ui.Wrapped(Ui.T("", 12, "Text3"));

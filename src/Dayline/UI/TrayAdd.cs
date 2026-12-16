@@ -44,7 +44,7 @@ namespace Dayline
             head.Children.Add(Ui.T("Add a task", 14, "Text", FontWeight.Medium));
             stack.Children.Add(head);
 
-            field = new TextBox { Classes = { "Field" }, FontSize = 14 };
+            field = new TextBox { Classes = { "Field" }, FontSize = 14, Watermark = "Read ch 5 by Friday 3pm" };
             field.SetResourceReference(TemplatedControl.FontFamilyProperty, "BodyFont");
             AutomationProperties.SetName(field, "Add a task");
             stack.Children.Add(field);

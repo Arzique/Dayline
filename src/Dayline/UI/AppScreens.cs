@@ -672,7 +672,7 @@ namespace Dayline
             var box = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Math.Min(8, ThemeKit.Current.Radius)), Padding = new Thickness(16, 12, 16, 12), Child = text };
             box.SetResourceReference(Border.BackgroundProperty, on ? "Highlight" : "Surface");
             box.SetResourceReference(Border.BorderBrushProperty, "Line");
-            var b = new Button { Content = box, Classes = { "RowButton" }, Padding = new Thickness(0), Margin = new Thickness(0, 0, 0, 8), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var b = new Button { Content = box, Classes = { "RowButton" }, Padding = new Thickness(0), Margin = new Thickness(0, 0, 0, 8), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
             AutomationProperties.SetName(b, c.Name + ", " + sub);
             string key = c.Key;
             b.Click += (o, e) => { selectedCourse = key; Rebuild(); };
@@ -882,20 +882,24 @@ namespace Dayline
             focusHost = new Border();
             if (focus != null) focusHost.Child = FocusPanel();
             Border timer = Section("Focus session", focusHost);
-            grid.Children.Add(timer);
 
-            var right = new StackPanel();
+            // Left: the timer, then Lyceum. Right: what to do with today's free time. Both columns end near the
+            // same height, so the timer card is never a tall empty box.
+            var left = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
+            left.Children.Add(timer);
+            var right = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
             if (state.Peers.Count > 0) right.Children.Add(Section("Study group", StudyGroup(now), "From your shared folder. Start a focus round and they see you're studying too."));
             right.Children.Add(Section("Today's plan", TodaysPlan(now)));
             right.Children.Add(Section("Spaced review", SpacedReview(now), "Add what you learned and it comes back to review 1, 3, 7, 14 and 30 days later. Ticking a review sends it to the next gap."));
             if (state.LyceumFolder == null)
-                right.Children.Add(Section("Lyceum not found", Ui.Wrapped(Ui.T("Dayline looks for the Lyceum Sync folder in your OneDrive. Turn on sync in a Lyceum app, or check the Lyceum setting under Settings.", 13.5, "Text2"))));
+                left.Children.Add(Section("Lyceum not found", Ui.Wrapped(Ui.T("Dayline looks for the Lyceum Sync folder in your OneDrive. Turn on sync in a Lyceum app, or check the Lyceum setting under Settings.", 13.5, "Text2"))));
             else
             {
-                right.Children.Add(Section("Lyceum decks due", DeckList()));
-                right.Children.Add(Section("Exams", ExamList(now)));
+                left.Children.Add(Section("Lyceum decks due", DeckList()));
+                left.Children.Add(Section("Exams", ExamList(now)));
             }
-            if (narrow) { var stack = new StackPanel(); grid.Children.Remove(timer); stack.Children.Add(timer); stack.Children.Add(right); body.Children.Add(stack); return outer; }
+            if (narrow) { var stack = new StackPanel(); stack.Children.Add(left); stack.Children.Add(right); body.Children.Add(stack); return outer; }
+            grid.Children.Add(left);
             Grid.SetColumn(right, 2);
             grid.Children.Add(right);
             body.Children.Add(grid);
@@ -939,7 +943,7 @@ namespace Dayline
             var grid = new Grid { Margin = new Thickness(0, 0, 0, 8) };
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var field = new TextBox { Classes = { "Field" }, FontSize = 14, Text = spacedDraft };
+            var field = new TextBox { Classes = { "Field" }, FontSize = 14, Text = spacedDraft, Watermark = "Something you learned, like Krebs cycle" };
             field.SetResourceReference(TemplatedControl.FontFamilyProperty, "BodyFont");
             AutomationProperties.SetName(field, "Topic to review");
             Action add = () =>
@@ -989,8 +993,11 @@ namespace Dayline
             TextBlock what = Ui.T(f.Showing, 16, "Text");
             what.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
             what.HorizontalAlignment = HorizontalAlignment.Center;
+            what.TextWrapping = TextWrapping.Wrap;
+            what.TextAlignment = TextAlignment.Center;
+            what.MaxLines = 2;
             what.TextTrimming = TextTrimming.CharacterEllipsis;
-            what.MaxWidth = size - 40;
+            what.MaxWidth = size - 36;
             center.Children.Add(what);
             ring.Children.Add(center);
             panel.Children.Add(ring);
@@ -1044,20 +1051,21 @@ namespace Dayline
             }
             foreach (Gap g in state.Extras.Gaps)
             {
-                var row = new Grid { Margin = new Thickness(0, 10, 0, 10) };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(layout == "launcher" ? 84 : 168) });
+                var row = new Grid { Margin = new Thickness(0, 8, 0, 8) };
                 row.ColumnDefinitions.Add(new ColumnDefinition());
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.Children.Add(Ui.Wrapped(Ui.T(Fmt.Range(g.Start, g.End), 14, "Text3")));
-                TextBlock t = Ui.T("Free for " + Fmt.Span(g.Length), 14, "Text3");
-                Grid.SetColumn(t, 1);
-                row.Children.Add(t);
+                var when = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                when.Children.Add(Ui.Wrapped(Ui.T(Fmt.Range(g.Start, g.End), 14, "Text")));
+                when.Children.Add(Ui.T("Free for " + Fmt.Span(g.Length), 12.5, "Text3"));
+                row.Children.Add(when);
                 Gap gap = g;
                 Button plan = Ui.Btn("Plan this time", "SecondaryButton", null);
                 plan.Click += (o, e) => FreeTimeMenu.Open(plan, gap, state.Extras.Due.Concat(state.Tasks.Where(x => !x.Done && !x.Due.HasValue)), state.Now,
                     idea => { if (GapFilled != null) GapFilled(gap, idea); }, () => { focusQuickAdd = true; Show(Page.Today); });
                 AutomationProperties.SetName(plan, "Plan the free time at " + Fmt.Time(g.Start));
-                Grid.SetColumn(plan, 2);
+                plan.VerticalAlignment = VerticalAlignment.Center;
+                plan.Margin = new Thickness(12, 0, 0, 0);
+                Grid.SetColumn(plan, 1);
                 row.Children.Add(plan);
                 list.Children.Add(row);
             }

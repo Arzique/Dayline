@@ -124,7 +124,7 @@ namespace Dayline
         {
             var stack = new StackPanel();
             string key = "journal:" + now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            var field = new TextBox { Classes = { "Field" }, FontSize = 14, Text = book.Get(key) };
+            var field = new TextBox { Classes = { "Field" }, FontSize = 14, Text = book.Get(key), Watermark = "One good thing about today" };
             field.SetResourceReference(TemplatedControl.FontFamilyProperty, "BodyFont");
             AutomationProperties.SetName(field, "One good thing today");
             Action save = () => { string text = field.Text.Trim(); if (text != book.Get(key)) Change(null, t => t.Set(key, text)); };

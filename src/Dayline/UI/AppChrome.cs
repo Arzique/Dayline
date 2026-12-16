@@ -271,7 +271,7 @@ namespace Dayline
             var root = new DockPanel();
             var top = new StackPanel { Margin = new Thickness(16, 14, 16, 8) };
             top.Children.Add(Ui.T("Add a task", 12, "Text2"));
-            launcherField = new TextBox { Classes = { "Field" }, FontSize = 15, Text = draft, Margin = new Thickness(0, 4, 0, 0) };
+            launcherField = new TextBox { Classes = { "Field" }, FontSize = 15, Text = draft, Margin = new Thickness(0, 4, 0, 0), Watermark = "Read ch 5 by Friday 3pm" };
             AutomationProperties.SetName(launcherField, "Add a task");
             TextBlock said = Ui.T("Type a task with a day or time, then press Enter", 12, "Text3");
             said.Margin = new Thickness(0, 6, 0, 0);
