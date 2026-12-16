@@ -75,7 +75,7 @@ namespace Dayline
         public Action<string> SkinPicked, ModePicked;
         public Action<Gap, GapIdea> GapFilled;
         public Action<string> BlockRemoved;
-        public Action LyceumOpened;                                        // opens the Lyceum app, when it's installed
+        public Action<string> LyceumOpened;                                // opens Lyceum at an item (its Dayline key), when it's installed
         public Action<string, string, DateTime, DateTime> BlockChanged;    // key, title, start, end
         public Func<CalEvent, string> EventUrl;                            // the event's page in Google Calendar, or null
         public Action SyncClicked;
@@ -380,7 +380,7 @@ namespace Dayline
             row.Children.Add(check);
             Button action = null;
             if (item.Url != null) action = Ui.Btn("Open", "SecondaryButton", () => { if (LinkOpened != null) LinkOpened(it.Url); });
-            else if (item.Source == "Lyceum" && LyceumOpened != null) action = Ui.Btn("Open", "SecondaryButton", () => LyceumOpened());
+            else if (item.Source == "Lyceum" && LyceumOpened != null) action = Ui.Btn("Open", "SecondaryButton", () => LyceumOpened(item.Key));
             else if (item.Source == "Dayline") action = Ui.Btn("Remove", "SecondaryButton", () => { if (TaskRemoved != null) TaskRemoved(it); });
             if (action != null)
             {

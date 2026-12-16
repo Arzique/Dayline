@@ -778,6 +778,37 @@ static class DueTests
         {
             string json = "{\"lyceumSync\":1,\"subject\":\"chemmaster\",\"storage\":{\"lyceum_ui\":\"{\\\"assign\\\":[]}\",\"ls_mirror\":\"{}\"}}";
             Eq(Lyceum.ParseSubject(json, wed).Count, 0);
+        });        Case("Lyceum summary: only the courses you take, due cards per course", () =>
+        {
+            string json = @"{""kind"":""lyceum-summary"",""version"":1,""updatedAt"":""2026-12-16T15:00:00Z"",""coursesChosen"":true,
+                ""courses"":[{""id"":""p1"",""name"":""Physics 1"",""subject"":""Physics"",""appId"":""physicsmaster"",""taking"":true,""due"":5,""cards"":98,""rated"":20,""known"":4},
+                             {""id"":""p2"",""name"":""Physics 2"",""subject"":""Physics"",""appId"":""physicsmaster"",""taking"":false,""due"":3,""cards"":null,""rated"":3,""known"":0},
+                             {""id"":""st"",""name"":""Statics"",""subject"":""Engineering Mechanics"",""appId"":""staticsmaster"",""taking"":true,""due"":0,""cards"":null,""rated"":7,""known"":1}],
+                ""items"":[{""id"":""t1"",""appId"":""physicsmaster"",""course"":""p1"",""courseName"":""Physics 1"",""type"":""test"",""name"":""Exam 2"",""date"":""2026-12-22""},
+                           {""id"":""t2"",""appId"":""physicsmaster"",""course"":""p2"",""courseName"":""Physics 2"",""type"":""test"",""name"":""P2 quiz"",""date"":""2026-12-22""},
+                           {""id"":""a1"",""appId"":""staticsmaster"",""course"":"""",""subject"":""Engineering Mechanics"",""type"":""assignment"",""name"":""Truss set"",""date"":""2026-12-18""},
+                           {""id"":""t0"",""appId"":""staticsmaster"",""course"":""st"",""courseName"":""Statics"",""type"":""test"",""name"":""Old"",""date"":""2026-12-01""}]}";
+            Lyceum.Summary s = Lyceum.ParseSummary(json, wed);
+            Eq(s.Courses.Count, 2);
+            DueItem rev = s.Items.Single(i => i.Kind == "review");
+            Eq(rev.Title, "5 flashcards to review");
+            Eq(rev.Course, "Physics 1");
+            DueItem exam = s.Items.Single(i => i.Kind == "exam");
+            Eq(exam.Key, "lyceum:physicsmaster:test:t1");
+            Eq(exam.Course, "Physics 1");
+            DueItem a = s.Items.Single(i => i.Kind == "assignment");
+            Eq(a.Course, "Engineering Mechanics");
+            Eq(a.Due, new DateTime(2026, 12, 18));
+            Eq(Lyceum.ParseSummary("{\"lyceumSync\":1,\"subject\":\"chemmaster\"}", wed) == null, true);
+        });
+        Case("Lyceum items open Lyceum at the item", () =>
+        {
+            Eq(Lyceum.OpenArg("lyceum:physicsmaster:p1:review:2026-12-16"), "physicsmaster:review:p1");
+            Eq(Lyceum.OpenArg("lyceum:staticsmaster:review:2026-12-16"), "staticsmaster:review");
+            Eq(Lyceum.OpenArg("lyceum:physicsmaster:test:t1797459624322"), "physicsmaster:prepare:t1797459624322");
+            Eq(Lyceum.OpenArg("lyceum:staticsmaster:assign:a1"), "staticsmaster:test");
+            Eq(Lyceum.OpenArg("canvas:123"), null);
+            Eq(Lyceum.OpenArg("lyceum:bad name:test:1"), null);
         });
     }
 
