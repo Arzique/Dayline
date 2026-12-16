@@ -181,61 +181,85 @@ namespace Dayline
             var ink = ThemeKit.Res("Text") as SolidColorBrush;
             if (bg == null || ink == null) return Brushes.SlateGray;
             Color a = bg.Color, b = ink.Color;
-            double t = ThemeKit.IsDark ? 0.18 : 0.55;
+            double t = ThemeKit.IsDark ? 0.05 : 0.07;     // a desk a shade off the paper, so cards sit on it without shouting
             return new SolidColorBrush(Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t)));
         }
 
+        Border deskPaper;
+
+        void DeskPaper()
+        {
+            if (deskPaper == null || layout != "desk") return;
+            bool sheet = page != Page.Today;
+            deskPaper.BorderThickness = new Thickness(sheet ? 1 : 0);
+            deskPaper.SetResourceReference(Border.BackgroundProperty, sheet ? "AppBg" : "Transparent");
+            deskPaper.SetResourceReference(Border.BorderBrushProperty, "Line");
+            deskPaper.Margin = new Thickness(sheet ? 28 : 12, 0, sheet ? 28 : 12, 0);
+        }
+
+        // Desk board: the pages laid on a desk. A header with every page as a tab, the page itself (Today is a board of
+        // cards, the rest sit on a sheet of paper), and a shelf of widgets along the bottom.
         Control DeskChrome()
         {
             var root = new Grid { Background = DeskBrush() };
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition());
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            root.ColumnDefinitions.Add(new ColumnDefinition());
-            root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            var paper = new Border { CornerRadius = new CornerRadius(8), Margin = new Thickness(28, 28, 0, 0), ClipToBounds = true, Child = Scroller() };
-            paper.SetResourceReference(Border.BackgroundProperty, "MenuBg");
-            paper.Effect = new DropShadowDirectionEffect { BlurRadius = 24, ShadowDepth = 8, Direction = 270, Opacity = 0.28, Color = Colors.Black };
-            root.Children.Add(paper);
-
-            nav.Margin = new Thickness(0, 52, 28, 0);
+            var head = new DockPanel { Margin = new Thickness(28, 16, 28, 10) };
+            TextBlock mark = Ui.T("Dayline", 20, "Text", FontWeight.Medium);
+            mark.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
+            mark.VerticalAlignment = VerticalAlignment.Center;
+            mark.Margin = new Thickness(0, 0, 28, 0);
+            DockPanel.SetDock(mark, Dock.Left);
+            head.Children.Add(mark);
+            Control status = SyncStatus();
+            status.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(status, Dock.Right);
+            head.Children.Add(status);
+            nav.Orientation = Orientation.Horizontal;
+            nav.Margin = new Thickness(0);
+            nav.VerticalAlignment = VerticalAlignment.Center;
             foreach (Page p in DeskPages)
             {
                 Button tab = NavButton(p, PageName(p));
-                tab.Margin = new Thickness(0, 0, 0, 4);
-                tab.MinWidth = 96;
+                tab.Margin = new Thickness(0, 0, 2, 0);
+                tab.Padding = new Thickness(12, 6, 12, 6);
                 nav.Children.Add(tab);
             }
-            Grid.SetColumn(nav, 1);
-            root.Children.Add(nav);
+            var tabs = new ScrollViewer { Content = nav, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            head.Children.Add(tabs);
+            root.Children.Add(head);
 
-            // The widget shelf: each widget is one click from the desktop.
-            var shelf = new WrapPanel { Margin = new Thickness(28, 16, 28, 20), VerticalAlignment = VerticalAlignment.Center };
-            TextBlock label = Ui.T("Widget shelf", 14, null, FontWeight.Medium);
-            label.Foreground = Brushes.White;
-            label.Opacity = 0.9;
-            label.Width = 120;
+            // Today's board brings its own cards; other pages get a sheet (see DeskPaper).
+            deskPaper = new Border { CornerRadius = new CornerRadius(Math.Max(8, ThemeKit.Current.Radius)), Margin = new Thickness(28, 0, 28, 0), ClipToBounds = true, Child = Scroller() };
+            DeskPaper();
+            Grid.SetRow(deskPaper, 1);
+            root.Children.Add(deskPaper);
+
+            // The widget shelf: each widget is one click from the desktop, with a dot for the ones already out.
+            var shelf = new WrapPanel { Margin = new Thickness(28, 12, 28, 16), VerticalAlignment = VerticalAlignment.Center };
+            TextBlock label = Ui.T("Widgets", 13, "Text2", FontWeight.Medium);
             label.VerticalAlignment = VerticalAlignment.Center;
+            label.Margin = new Thickness(0, 0, 14, 0);
             shelf.Children.Add(label);
             foreach (string id in WidgetKinds.All)
             {
                 string w = id;
                 bool open = state.OpenWidgets.Contains(id);
-                Button b = Ui.Btn(WidgetKinds.Name(id) + (open ? ", on desktop" : ""), "SecondaryButton", () => { if (WidgetToggled != null) WidgetToggled(w, !state.OpenWidgets.Contains(w)); });
-                b.Margin = new Thickness(0, 0, 12, 0);
-                b.BorderThickness = new Thickness(open ? 2 : 1);
-                if (open) b.SetResourceReference(TemplatedControl.BorderBrushProperty, "Highlight");
-                b.SetResourceReference(TemplatedControl.BackgroundProperty, "MenuBg");
+                var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
+                var dot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center, StrokeThickness = 1.2 };
+                dot.SetResourceReference(Shape.FillProperty, open ? "Accent" : "Transparent");
+                dot.SetResourceReference(Shape.StrokeProperty, open ? "Accent" : "Text3");
+                content.Children.Add(dot);
+                content.Children.Add(Ui.T(WidgetKinds.Name(id), 13, "Text"));
+                var b = new Button { Content = content, Classes = { "SecondaryButton" }, Margin = new Thickness(0, 0, 8, 0) };
+                b.Click += (s, e) => { if (WidgetToggled != null) WidgetToggled(w, !state.OpenWidgets.Contains(w)); };
+                ToolTip.SetTip(b, open ? "On your desktop. Click to put it away." : "Click to put it on your desktop.");
                 AutomationProperties.SetName(b, (open ? "Take off the desktop: " : "Pin to the desktop: ") + WidgetKinds.Name(id));
                 shelf.Children.Add(b);
             }
-            TextBlock hint = Ui.T("Click one to pin it to your desktop", 13, null);
-            hint.Foreground = Brushes.White;
-            hint.Opacity = 0.75;
-            hint.VerticalAlignment = VerticalAlignment.Center;
-            shelf.Children.Add(hint);
-            Grid.SetRow(shelf, 1);
-            Grid.SetColumnSpan(shelf, 2);
+            Grid.SetRow(shelf, 2);
             root.Children.Add(shelf);
             return root;
         }
@@ -274,17 +298,20 @@ namespace Dayline
             DockPanel.SetDock(top, Dock.Top);
             root.Children.Add(top);
 
-            nav.Orientation = Orientation.Horizontal;
-            nav.Margin = new Thickness(12, 0, 12, 6);
+            // Tabs share the width evenly, so the row lines up with the field above.
+            var tabs = new UniformGrid { Rows = 1, Columns = LauncherPages.Length, Margin = new Thickness(12, 0, 12, 6) };
             foreach (Page p in LauncherPages)
             {
                 Button tab = NavButton(p, PageName(p));
-                tab.Margin = new Thickness(0, 0, 2, 0);
-                tab.Padding = new Thickness(10, 6, 10, 6);
-                nav.Children.Add(tab);
+                tab.Margin = new Thickness(1, 0, 1, 0);
+                tab.Padding = new Thickness(4, 6, 4, 6);
+                tab.HorizontalAlignment = HorizontalAlignment.Stretch;
+                tab.HorizontalContentAlignment = HorizontalAlignment.Center;
+                ((TextBlock)tab.Content).FontSize = 13;
+                tabs.Children.Add(tab);
             }
-            DockPanel.SetDock(nav, Dock.Top);
-            root.Children.Add(nav);
+            DockPanel.SetDock(tabs, Dock.Top);
+            root.Children.Add(tabs);
 
             var foot = new DockPanel { Margin = new Thickness(16, 6, 16, 10) };
             Button full = Ui.Btn("Full window", "SecondaryButton", () => { if (LayoutPicked != null) LayoutPicked("sidebar"); });

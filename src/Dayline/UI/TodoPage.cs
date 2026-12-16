@@ -186,15 +186,11 @@ namespace Dayline
 
             // The field, with a placeholder that matches the list.
             var grid = new Grid();
-            var box = new TextBox { Classes = { "Field" }, FontSize = 15, Text = todoDraft, Padding = new Thickness(4, 5, 4, 5) };
+            var box = new TextBox { Classes = { "Field" }, FontSize = 15, Text = todoDraft, Watermark = Example(todoList), Padding = new Thickness(11, 8, 11, 8) };
             box.SetResourceReference(TextBox.FontFamilyProperty, "BodyFont");
             AutomationProperties.SetName(box, "New task for " + todoList);
             PasteAsList(box, null, now);
-            TextBlock hint = Ui.T(Example(todoList), 15, "Text3");
-            hint.IsHitTestVisible = false;
-            hint.Margin = new Thickness(12, 9, 0, 0);
             grid.Children.Add(box);
-            grid.Children.Add(hint);
             host.Children.Add(grid);
 
             var photoRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -254,7 +250,6 @@ namespace Dayline
             Action refresh = () =>
             {
                 todoDraft = box.Text;
-                hint.IsVisible = todoDraft.Length == 0;
                 pills.Children.Clear();
                 suggest.Children.Clear();
                 if (todoDraft.Trim().Length == 0)

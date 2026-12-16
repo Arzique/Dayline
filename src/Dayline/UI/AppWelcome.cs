@@ -399,93 +399,105 @@ namespace Dayline
         Control DeskToday()
         {
             DateTime now = state.Now;
-            var spread = new Grid { Margin = new Thickness(0) };
-            spread.ColumnDefinitions.Add(new ColumnDefinition());
-            spread.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
-            spread.ColumnDefinitions.Add(new ColumnDefinition());
+            DayPlan plan = state.Today;
+            var board = new Grid { Margin = new Thickness(16, 4, 16, 8) };
+            board.ColumnDefinitions.Add(new ColumnDefinition(1.25, GridUnitType.Star));
+            board.ColumnDefinitions.Add(new ColumnDefinition(20, GridUnitType.Pixel));
+            board.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+            board.ColumnDefinitions.Add(new ColumnDefinition(20, GridUnitType.Pixel));
+            board.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
 
-            var left = new StackPanel { Margin = new Thickness(40, 24, 28, 24) };
-            TextBlock h = Ui.T(now.ToString("dddd, MMMM d", CultureInfo.CurrentCulture), 28, "Text", FontWeight.Medium);
-            h.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
-            left.Children.Add(h);
-            if (state.Today != null) left.Children.Add(Ui.Wrapped(Ui.T(state.Today.Summary, 15, "Text2")));
-            var lines = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-            var gaps = new Queue<Gap>(state.Extras.Gaps);
-            foreach (CalEvent e in state.TodayEvents.Where(x => !x.AllDay).OrderBy(x => x.Start))
-            {
-                while (gaps.Count > 0 && gaps.Peek().End <= e.Start) lines.Children.Add(DeskGap(gaps.Dequeue()));
-                lines.Children.Add(DeskLine(e, now));
-            }
-            while (gaps.Count > 0) lines.Children.Add(DeskGap(gaps.Dequeue()));
-            if (lines.Children.Count == 0) lines.Children.Add(Empty("Nothing on the calendar today."));
-            left.Children.Add(lines);
-            var add = QuickAdd("Write something for today");
-            ((Control)add).Margin = new Thickness(0, 24, 0, 0);
-            left.Children.Add(add);
-            spread.Children.Add(left);
+            // Column one: the day itself.
+            var first = new StackPanel();
+            string summary = plan == null ? "" : state.Loaded ? plan.Summary : "Loading your calendar…";
+            first.Children.Add(Card(now.ToString("dddd, MMMM d", CultureInfo.CurrentCulture), plan == null ? Empty("Loading your calendar…") : DayTimeline(plan, now, true), summary, 20));
+            board.Children.Add(first);
 
-            var fold = new Border();
-            fold.SetResourceReference(Border.BackgroundProperty, "Line");
-            Grid.SetColumn(fold, 1);
-            spread.Children.Add(fold);
-
-            var right = new StackPanel { Margin = new Thickness(36, 24, 36, 24) };
-            TextBlock d1 = Ui.T("Due this week", 20, "Text", FontWeight.Medium);
-            d1.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
-            right.Children.Add(d1);
+            // Column two: what's next, and what's due.
+            var second = new StackPanel();
+            CalEvent focus = plan == null ? null : plan.Current.FirstOrDefault(e => !e.AllDay) ?? plan.Next;
+            if (focus != null) second.Children.Add(Card(focus.Start <= now ? "On now" : "Up next", NextCard(focus, now)));
             DateTime weekEnd = Week.StartOf(now).AddDays(7);
-            var due = state.Month.Where(d => !TaskList.IsParked(d) && (!d.Due.HasValue || d.Due.Value < weekEnd)).Take(8).ToList();
-            if (due.Count == 0) right.Children.Add(Empty("Nothing due this week."));
-            foreach (DueItem d in due) right.Children.Add(DueRow(d, now));
-            TextBlock d2 = Ui.T("This week", 20, "Text", FontWeight.Medium);
-            d2.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
-            d2.Margin = new Thickness(0, 32, 0, 8);
-            right.Children.Add(d2);
-            right.Children.Add(WeekBars(now));
-            Grid.SetColumn(right, 2);
-            spread.Children.Add(right);
-            return spread;
+            var due = state.Month.Where(d => !TaskList.IsParked(d) && (!d.Due.HasValue || d.Due.Value < weekEnd)).Take(7).ToList();
+            var dueList = new StackPanel();
+            foreach (DueItem d in due) dueList.Children.Add(DueRow(d, now));
+            if (due.Count == 0) dueList.Children.Add(Empty("Nothing due this week."));
+            Button all = Ui.Btn("See everything due", "RowButton", () => Show(Page.Due));
+            all.SetResourceReference(TemplatedControl.ForegroundProperty, "Accent");
+            all.HorizontalAlignment = HorizontalAlignment.Left;
+            all.Margin = new Thickness(-10, 6, 0, 0);
+            dueList.Children.Add(all);
+            second.Children.Add(Card("Due this week", dueList));
+            Grid.SetColumn(second, 2);
+            board.Children.Add(second);
+
+            // Column three: capture, the shape of the week, and habits still open today.
+            var third = new StackPanel();
+            third.Children.Add(Card("Add a task", QuickAdd("Write something for today")));
+            third.Children.Add(Card("This week", WeekBars(now)));
+            var habits = state.Habits.Where(h => h.DueToday(now) && h.Kind != "since").Take(6).ToList();
+            if (habits.Count > 0)
+            {
+                var list = new StackPanel { Spacing = 6 };
+                foreach (Habit h in habits)
+                {
+                    var row = new DockPanel();
+                    TextBlock progress = Ui.T(h.Met(now) ? "Done" : h.Progress(now), 12.5, h.Met(now) ? "Accent" : "Text3");
+                    DockPanel.SetDock(progress, Dock.Right);
+                    row.Children.Add(progress);
+                    TextBlock name = Ui.T(h.Name, 14, h.Met(now) ? "Text3" : "Text");
+                    name.TextTrimming = TextTrimming.CharacterEllipsis;
+                    row.Children.Add(name);
+                    list.Children.Add(row);
+                }
+                Button open = Ui.Btn("Open habits", "RowButton", () => Show(Page.Habits));
+                open.SetResourceReference(TemplatedControl.ForegroundProperty, "Accent");
+                open.HorizontalAlignment = HorizontalAlignment.Left;
+                open.Margin = new Thickness(-10, 2, 0, 0);
+                list.Children.Add(open);
+                third.Children.Add(Card("Habits today", list));
+            }
+            Grid.SetColumn(third, 4);
+            board.Children.Add(third);
+            return board;
         }
 
-        Control DeskLine(CalEvent e, DateTime now)
+        // A card on the desk: a Section with a soft shadow, so it reads as lying on the board.
+        static Border Card(string title, Control child, string note = null, double titleSize = 16)
         {
-            bool live = e.Start <= now && e.End > now, past = e.End <= now;
-            var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
-            string place = e.Location.Length > 0 ? ", " + e.Location : "";
-            if (live)
+            Border box = Section(title, child, note);
+            box.SetResourceReference(Border.BackgroundProperty, "MenuBg");
+            box.Effect = new DropShadowEffect { BlurRadius = 14, OffsetX = 0, OffsetY = 2, Opacity = ThemeKit.IsDark ? 0.35 : 0.10, Color = Colors.Black };
+            if (titleSize != 16)
             {
-                TextBlock left = Ui.T(Fmt.Span(e.End - now) + " left", 16, "Accent");
-                DockPanel.SetDock(left, Dock.Right);
-                row.Children.Add(left);
+                var panel = (StackPanel)box.Child;
+                ((TextBlock)panel.Children[0]).FontSize = titleSize;
             }
-            else if (!past && e.BlockKey == null && e.Location.Length > 0 && state.TravelMinutes > 0 && e.Start.AddMinutes(-state.TravelMinutes) > now)
-            {
-                TextBlock leave = Ui.T("leave " + Fmt.Time(e.Start.AddMinutes(-state.TravelMinutes)), 16, "Accent");
-                DockPanel.SetDock(leave, Dock.Right);
-                row.Children.Add(leave);
-            }
-            TextBlock t = Ui.T(Fmt.Time(e.Start) + " " + e.Title + place, live ? 18 : 16, past ? "Text3" : e.BlockKey != null ? "Text2" : "Text", live ? FontWeight.Medium : FontWeight.Normal);
-            t.TextTrimming = TextTrimming.CharacterEllipsis;
-            if (past) t.TextDecorations = TextDecorations.Strikethrough;
-            row.Children.Add(t);
-            var line = new Border { Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(-8, 0, -8, 0), Child = row };
-            if (live) line.SetResourceReference(Border.BackgroundProperty, "Highlight");
-            return line;
+            return box;
         }
 
-        Control DeskGap(Gap g)
+        Control NextCard(CalEvent e, DateTime now)
         {
-            var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
-            Gap gap = g;
-            Button plan = Ui.Btn("Plan", "SecondaryButton", null);
-            plan.Click += (o, e) => FreeTimeMenu.Open(plan, gap, state.Extras.Due.Concat(state.Tasks.Where(x => !x.Done && !x.Due.HasValue)), state.Now,
-                idea => { if (GapFilled != null) GapFilled(gap, idea); }, () => { focusQuickAdd = true; Rebuild(); });
-            AutomationProperties.SetName(plan, "Plan the free time at " + Fmt.Time(g.Start));
-            plan.Padding = new Thickness(10, 2, 10, 2);
-            DockPanel.SetDock(plan, Dock.Right);
-            row.Children.Add(plan);
-            row.Children.Add(Ui.T(Fmt.Range(g.Start, g.End) + " free", 16, "Text3"));
-            return new Border { Padding = new Thickness(0, 4, 0, 4), Child = row };
+            bool live = e.Start <= now;
+            var stack = new StackPanel { Spacing = 2 };
+            TextBlock when = Ui.T(live ? Fmt.Span(e.End - now) + " left" : "in " + Fmt.Span(e.Start - now), 13, "Accent", FontWeight.Medium);
+            stack.Children.Add(when);
+            TextBlock title = Ui.Wrapped(Ui.T(e.Title, 20, "Text", FontWeight.Medium), 2, 26);
+            title.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
+            stack.Children.Add(title);
+            string place = e.Location.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? "" : e.Location;
+            stack.Children.Add(Ui.Wrapped(Ui.T(Fmt.Range(e.Start, e.End) + (place.Length > 0 ? " · " + place : ""), 13, "Text2")));
+            if (!live && e.BlockKey == null && place.Length > 0 && state.TravelMinutes > 0)
+            {
+                DateTime leave = e.Start.AddMinutes(-state.TravelMinutes);
+                if (leave > now) stack.Children.Add(Ui.T("Leave by " + Fmt.Time(leave), 13, (leave - now).TotalMinutes <= 10 ? "Warn" : "Text2", FontWeight.Medium));
+            }
+            var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+            if (e.MeetUrl != null) { string meet = e.MeetUrl; Button j = Ui.Btn("Join meeting", "PrimaryButton", () => { if (LinkOpened != null) LinkOpened(meet); }); j.Margin = new Thickness(0, 0, 8, 0); buttons.Children.Add(j); }
+            string url = EventUrl != null ? EventUrl(e) : null;
+            if (url != null) buttons.Children.Add(Ui.Btn("Open in Google Calendar", "SecondaryButton", () => { if (LinkOpened != null) LinkOpened(url); }));
+            if (buttons.Children.Count > 0) stack.Children.Add(buttons);
+            return stack;
         }
 
         // Hours booked each day this week, with exam days in the text color.
@@ -516,7 +528,7 @@ namespace Dayline
             }
             var stack = new StackPanel();
             stack.Children.Add(grid);
-            TextBlock note = Ui.T("Bar height is hours booked; exam days are marked", 13, "Text2");
+            TextBlock note = Ui.Wrapped(Ui.T("Bar height is hours booked; exam days are marked", 12.5, "Text3"));
             note.Margin = new Thickness(0, 8, 0, 0);
             stack.Children.Add(note);
             return stack;
@@ -570,13 +582,20 @@ namespace Dayline
                 TextBlock title = Ui.T(e.Title, 15, past ? "Text3" : "Text", live ? FontWeight.Medium : FontWeight.Normal);
                 title.TextTrimming = TextTrimming.CharacterEllipsis;
                 t.Children.Add(title);
-                if (e.Location.Length > 0 && !past) t.Children.Add(Ui.T(e.Location, 13, "Text2"));
+                string place = e.Location.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? "" : e.Location;
+                if (place.Length > 0 && !past)
+                {
+                    TextBlock where = Ui.T(place, 13, "Text2");
+                    where.TextTrimming = TextTrimming.CharacterEllipsis;
+                    t.Children.Add(where);
+                }
                 put(t, 1);
-                string status = past ? "Done" : live ? Fmt.Span(e.End - now) + " left" : "";
+                // The right column only speaks up when there's something to do: time left, or when to leave if it's soon.
+                string status = past ? "Done" : live ? Fmt.Span(e.End - now) + " left" : e.BlockKey != null ? "Planned" : "";
                 string brush = live ? "Accent" : "Text3";
-                if (!past && !live && e.BlockKey == null && e.Location.Length > 0 && state.TravelMinutes > 0 && e.Start.AddMinutes(-state.TravelMinutes) > now)
-                { status = "Leave " + Fmt.Time(e.Start.AddMinutes(-state.TravelMinutes)); brush = "Accent"; }
-                else if (!past && !live) status = e.BlockKey != null ? "Planned" : "On time";
+                DateTime leave = e.Start.AddMinutes(-state.TravelMinutes);
+                if (!past && !live && e.BlockKey == null && place.Length > 0 && state.TravelMinutes > 0 && leave > now && (leave - now).TotalMinutes <= 90)
+                { status = "Leave " + Fmt.Time(leave); brush = (leave - now).TotalMinutes <= 10 ? "Warn" : "Accent"; }
                 TextBlock s = Cell(status, brush);
                 s.HorizontalAlignment = HorizontalAlignment.Right;
                 put(s, 2);

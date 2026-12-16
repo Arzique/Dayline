@@ -223,6 +223,7 @@ namespace Dayline
             }
             RefreshSync();
             ApplyTitleBar();
+            DeskPaper();
             // A new page starts at the top; redrawing the same page (a theme or layout pick) stays where you were.
             Vector keep = scroller != null && scrolledPage == page && !scrollTopNext ? (carried ?? scroller.Offset) : new Vector(0, 0);
             carried = null;
@@ -297,19 +298,14 @@ namespace Dayline
             var host = new StackPanel();
             host.Children.Add(Ui.T("Quick add (" + Desktop.Mod + "N)", 12, "Text2"));
             var grid = new Grid { Margin = new Thickness(0, 4, 0, 0) };
-            var field = new TextBox { Classes = { "Field" }, FontSize = 14, Text = draft, Padding = new Thickness(2, 3, 2, 3) };
+            var field = new TextBox { Classes = { "Field" }, FontSize = 14, Text = draft, Watermark = example, Padding = new Thickness(10, 7, 10, 7) };
             field.SetResourceReference(TextBox.FontFamilyProperty, "BodyFont");
             AutomationProperties.SetName(field, "Quick add a task");
-            TextBlock hint = Ui.T(example, 14, "Text3");
-            hint.IsHitTestVisible = false;
-            hint.Margin = new Thickness(10, 7, 0, 0);
-            hint.IsVisible = draft.Length == 0;
             TextBlock preview = Ui.T("", 12, "Accent");
             preview.Margin = new Thickness(0, 4, 0, 0);
             field.TextChanged += (s, e) =>
             {
                 draft = field.Text;
-                hint.IsVisible = draft.Length == 0;
                 if (draft.Trim().Length == 0) { preview.Text = ""; return; }
                 DueItem guess = Dayline.QuickAdd.Parse(WithList(draft, list), DateTime.Now);
                 preview.Text = "Enter adds \u201c" + guess.Title + "\u201d to " + guess.List + (guess.Due.HasValue ? ", " + DueList.When(guess, DateTime.Now) : "") + (guess.Repeat.Length > 0 ? ", repeats " + guess.Repeat : "");
@@ -331,7 +327,6 @@ namespace Dayline
                 field.Loaded += (s, e) => { field.Focus(); field.CaretIndex = field.Text.Length; };
             }
             grid.Children.Add(field);
-            grid.Children.Add(hint);
             host.Children.Add(grid);
             host.Children.Add(preview);
             return host;
@@ -404,31 +399,7 @@ namespace Dayline
             cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
             cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(340) });
 
-            var day = new StackPanel();
-            if (plan != null && ThemeKit.Current.Id == SkinId.Dial)
-            {
-                Control dial = WidgetView.DialFace(plan, 280);
-                dial.HorizontalAlignment = HorizontalAlignment.Center;
-                dial.Margin = new Thickness(0, 4, 0, 16);
-                day.Children.Add(dial);
-            }
-            if (plan != null)
-            {
-                foreach (CalEvent e in plan.AllDay) day.Children.Add(TimelineRow(e, now, "All day", false));
-                var items = new List<Tuple<DateTime, Control>>();
-                foreach (CalEvent e in state.TodayEvents.Where(e => !plan.AllDay.Contains(e)))
-                    items.Add(Tuple.Create(e.Start, (Control)TimelineRow(e, now, Fmt.Time(e.Start), e.End <= now)));
-                foreach (Gap g in state.Extras.Gaps) items.Add(Tuple.Create(g.Start, GapRow(g)));
-                foreach (var t in items.OrderBy(t => t.Item1)) day.Children.Add(t.Item2);
-                if (day.Children.Count == 0) day.Children.Add(Empty("Nothing on the calendar today."));
-                if (plan.Tomorrow.Count > 0)
-                {
-                    CalEvent first = plan.Tomorrow.FirstOrDefault(e => !e.AllDay) ?? plan.Tomorrow[0];
-                    TextBlock tm = Ui.T("Tomorrow: " + (first.AllDay ? "" : Fmt.Time(first.Start) + " ") + first.Title, 13, "Text3");
-                    tm.Margin = new Thickness(0, 12, 0, 0);
-                    day.Children.Add(tm);
-                }
-            }
+            Control day = DayTimeline(plan, now, true);
             cols.Children.Add(Section("Today", day));
 
             var right = new StackPanel();
@@ -480,6 +451,37 @@ namespace Dayline
             cols.Children.Add(right);
             body.Children.Add(cols);
             return outer;
+        }
+
+        // Today's events and free gaps in order, each one expandable; the Day dial theme puts its clock face on top.
+        Control DayTimeline(DayPlan plan, DateTime now, bool tomorrowLine)
+        {
+            var day = new StackPanel();
+            if (plan != null && ThemeKit.Current.Id == SkinId.Dial)
+            {
+                Control dial = WidgetView.DialFace(plan, 280);
+                dial.HorizontalAlignment = HorizontalAlignment.Center;
+                dial.Margin = new Thickness(0, 4, 0, 16);
+                day.Children.Add(dial);
+            }
+            if (plan != null)
+            {
+                foreach (CalEvent e in plan.AllDay) day.Children.Add(TimelineRow(e, now, "All day", false));
+                var items = new List<Tuple<DateTime, Control>>();
+                foreach (CalEvent e in state.TodayEvents.Where(e => !plan.AllDay.Contains(e)))
+                    items.Add(Tuple.Create(e.Start, (Control)TimelineRow(e, now, Fmt.Time(e.Start), e.End <= now)));
+                foreach (Gap g in state.Extras.Gaps) items.Add(Tuple.Create(g.Start, GapRow(g)));
+                foreach (var t in items.OrderBy(t => t.Item1)) day.Children.Add(t.Item2);
+                if (day.Children.Count == 0) day.Children.Add(Empty("Nothing on the calendar today."));
+                if (tomorrowLine && plan.Tomorrow.Count > 0)
+                {
+                    CalEvent first = plan.Tomorrow.FirstOrDefault(e => !e.AllDay) ?? plan.Tomorrow[0];
+                    TextBlock tm = Ui.T("Tomorrow: " + (first.AllDay ? "" : Fmt.Time(first.Start) + " ") + first.Title, 13, "Text3");
+                    tm.Margin = new Thickness(0, 12, 0, 0);
+                    day.Children.Add(tm);
+                }
+            }
+            return day;
         }
 
         Control TimelineRow(CalEvent e, DateTime now, string time, bool past)
