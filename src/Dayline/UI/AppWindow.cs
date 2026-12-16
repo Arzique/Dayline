@@ -78,6 +78,8 @@ namespace Dayline
         public Action<string, string> NoteSaved;
         public Func<string, System.Threading.Tasks.Task<string>> CalendarLinkAdded;
         public Func<string, System.Threading.Tasks.Task<string>> WeatherTownSet;     // returns an error, or null
+        public Func<Weather.Place, System.Threading.Tasks.Task<string>> WeatherPlaceSet;
+        public Func<string, System.Threading.Tasks.Task<List<Weather.Place>>> WeatherSearch;
         public Func<string, string, System.Threading.Tasks.Task<string>> GoogleConnect;    // client id, secret → error or null
         public Action GoogleDisconnect, GoogleSyncNow;
         public Action<bool> BibleChosen;
@@ -719,30 +721,69 @@ namespace Dayline
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var field = new TextBox { Classes = { "Field" }, FontSize = 14, Text = town };
+            var field = new TextBox { Classes = { "Field" }, FontSize = 14, Text = town, Watermark = "Search for your town" };
             field.SetResourceReference(TemplatedControl.FontFamilyProperty, "BodyFont");
             AutomationProperties.SetName(field, "Weather town");
-            Action set = async () =>
+            field.InnerLeftContent = new Border { Child = Icons.Make(Icons.Search, 14, "Text3"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+
+            // Suggestions appear under the box as you type; pick one, or press Enter for the best match.
+            var suggestions = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+            List<Weather.Place> found = new List<Weather.Place>();
+            int asked = 0;
+            Func<Weather.Place, string, System.Threading.Tasks.Task> use = async (place, typed) =>
             {
-                if (WeatherTownSet == null || weatherBusy) return;
+                if (weatherBusy) return;
                 weatherBusy = true;
                 weatherNote = "Looking it up…";
                 Rebuild();
-                string error = await WeatherTownSet(field.Text.Trim());
+                string error = place != null ? (WeatherPlaceSet != null ? await WeatherPlaceSet(place) : null)
+                    : (WeatherTownSet != null ? await WeatherTownSet(typed) : null);
                 weatherBusy = false;
                 weatherNote = error;
                 Rebuild();
             };
-            field.KeyDown += (s, e) => { if (e.Key == Key.Enter) { e.Handled = true; set(); } };
-            Button save = Ui.Btn(town.Length > 0 ? "Update" : "Show weather", "SecondaryButton", set);
-            save.Margin = new Thickness(8, 0, 0, 0);
-            AutomationProperties.SetName(save, "Save weather town");
-            Grid.SetColumn(save, 1);
+            var wait = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+            wait.Tick += async (s, e) =>
+            {
+                wait.Stop();
+                string typed = (field.Text ?? "").Trim();
+                int mine = ++asked;
+                List<Weather.Place> got = null;
+                if (typed.Length >= 2 && typed != town && WeatherSearch != null)
+                    try { got = await WeatherSearch(typed); } catch (Exception ex) { AppLog.Trace("weather search: " + ex.Message); }
+                if (mine != asked) return;      // a newer search is on its way
+                found = got ?? new List<Weather.Place>();
+                suggestions.Children.Clear();
+                foreach (Weather.Place p in found.Take(6))
+                {
+                    Weather.Place place = p;
+                    var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                    
+                    row.Children.Add(Ui.T(place.Label, 13.5, "Text"));
+                    var b = new Button { Content = row, Classes = { "RowButton" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
+                    AutomationProperties.SetName(b, "Use " + place.Label);
+                    b.Click += async (o, a) => await use(place, null);
+                    suggestions.Children.Add(b);
+                }
+            };
+            field.TextChanged += (s, e) => { wait.Stop(); wait.Start(); };
+            field.KeyDown += async (s, e) =>
+            {
+                if (e.Key == Key.Enter) { e.Handled = true; string typed = field.Text.Trim(); await use(found.Count > 0 && typed != town ? found[0] : null, typed); }
+                else if (e.Key == Key.Down && suggestions.Children.Count > 0) { e.Handled = true; ((Button)suggestions.Children[0]).Focus(); }
+            };
+            field.DetachedFromVisualTree += (s, e) => wait.Stop();
+            Button clear = Ui.Btn(town.Length > 0 ? "Turn off" : "", "SecondaryButton", async () => await use(null, ""));
+            clear.IsVisible = town.Length > 0;
+            clear.Margin = new Thickness(8, 0, 0, 0);
+            AutomationProperties.SetName(clear, "Turn off weather");
+            Grid.SetColumn(clear, 1);
             grid.Children.Add(field);
-            grid.Children.Add(save);
+            grid.Children.Add(clear);
             stack.Children.Add(grid);
-            string shown = weatherNote ?? (town.Length > 0 ? "Showing weather for " + town + ". Clear the box to turn it off." : "Type your town, like “Henderson, TN”.");
-            TextBlock note = Ui.Wrapped(Ui.T(shown, 12.5, weatherNote != null && !weatherBusy && weatherNote.Length > 0 && !weatherNote.StartsWith("Showing", StringComparison.Ordinal) ? "Warn" : "Text3"));
+            stack.Children.Add(suggestions);
+            string shown = weatherNote ?? (town.Length > 0 ? "Showing weather for " + town + "." : "Start typing your town, like “Henderson”, and pick it from the list.");
+            TextBlock note = Ui.Wrapped(Ui.T(shown, 12.5, weatherNote != null && !weatherBusy && weatherNote.Length > 0 ? "Warn" : "Text3"));
             note.Margin = new Thickness(0, 6, 0, 10);
             stack.Children.Add(note);
             stack.Children.Add(OptionSegments("weather.unit", Opt("weather.unit", "F"), Tuple.Create("F", "°F"), Tuple.Create("C", "°C")));

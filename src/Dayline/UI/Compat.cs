@@ -69,6 +69,19 @@ namespace Dayline
             { Drag, "M9 6 L9.01 6 M15 6 L15.01 6 M9 12 L9.01 12 M15 12 L15.01 12 M9 18 L9.01 18 M15 18 L15.01 18" },
         };
 
+        // The icon for a WMO weather code.
+        public static string ForWeather(int code, bool night)
+        {
+            if (code == 0) return night ? Moon : Sun;
+            if (code <= 2) return night ? Moon : PartSun;
+            if (code == 3) return Cloud;
+            if (code == 45 || code == 48) return Fog;
+            if (code >= 71 && code <= 77 || code == 85 || code == 86) return Snow;
+            if (code >= 95) return Storm;
+            if (code >= 51) return Rain;
+            return Cloud;
+        }
+
         public static bool Has(string glyph) { return glyph != null && paths.ContainsKey(glyph); }
 
         // A line icon the size of text at this font size, colored by the theme resource (or the parent's text color).

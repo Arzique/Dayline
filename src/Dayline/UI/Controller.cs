@@ -522,6 +522,8 @@ namespace Dayline
                 Filter = filter,
                 Gaps = Gaps.Find(TodayWithBlocks(now), now, 30),
                 TravelMinutes = settings.TravelMinutes,
+                WeatherCode = WeatherNow(now) != null ? WeatherNow(now).Code : -1,
+                WeatherNight = now.Hour < 6 || now.Hour >= 19,
                 Problem = canvasError
             };
         }
@@ -716,6 +718,8 @@ namespace Dayline
             app.NoteSaved = (course, text) => { tasks.SetNote(course, text); TaskFile.Save(tasks); };
             app.CalendarLinkAdded = AddCalendarLink;
             app.WeatherTownSet = SetWeatherTown;
+            app.WeatherPlaceSet = SetWeatherPlace;
+            app.WeatherSearch = Weather.Search;
             app.GoogleConnect = ConnectGoogle;
             app.GoogleSyncNow = () => { var ignored = SyncGoogle(); };
             app.GoogleDisconnect = () =>
@@ -1076,6 +1080,7 @@ namespace Dayline
 
         bool themeEvening;
         List<Weather.Hour> weatherHours;
+        Weather.Hour WeatherNow(DateTime now) { return settings.Opt("weather.town", "").Length > 0 ? Weather.Current(weatherHours, now) : null; }
         DateTime weatherAt = DateTime.MinValue;
         bool weatherBusy;
 
@@ -1137,6 +1142,18 @@ namespace Dayline
             Render(true);
         }
 
+        async Task<string> SetWeatherPlace(Weather.Place place)
+        {
+            settings.SetOpt("weather.town", place.Label);
+            settings.SetOpt("weather.lat", place.Lat.ToString("0.####", CultureInfo.InvariantCulture));
+            settings.SetOpt("weather.lon", place.Lon.ToString("0.####", CultureInfo.InvariantCulture));
+            settings.Save();
+            try { await RefreshWeather(true); }
+            catch (Exception ex) { AppLog.Trace("weather: " + ex.Message); return "Saved " + place.Label + ", but couldn't reach Open-Meteo yet. It will try again."; }
+            Render(true);
+            return null;
+        }
+
         async Task<string> SetWeatherTown(string town)
         {
             if (town.Length == 0)
@@ -1149,13 +1166,7 @@ namespace Dayline
             {
                 var place = await Weather.Find(town);
                 if (place == null) return "Open-Meteo doesn't know “" + town + "”. Try the nearest bigger town.";
-                settings.SetOpt("weather.town", place.Item1);
-                settings.SetOpt("weather.lat", place.Item2.ToString("0.####", CultureInfo.InvariantCulture));
-                settings.SetOpt("weather.lon", place.Item3.ToString("0.####", CultureInfo.InvariantCulture));
-                settings.Save();
-                await RefreshWeather(true);
-                Render(true);
-                return null;
+                return await SetWeatherPlace(new Weather.Place { Label = place.Item1, Lat = place.Item2, Lon = place.Item3 });
             }
             catch (Exception ex)
             {

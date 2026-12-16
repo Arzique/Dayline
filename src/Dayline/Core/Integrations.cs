@@ -99,6 +99,44 @@ namespace Dayline
 
         public sealed class Hour { public DateTime At; public int Rain; public double Temp; public int Code; }
 
+        public sealed class Place { public string Label = ""; public double Lat, Lon; }
+
+        // Towns matching what's typed so far, for suggestions under the box: "Hend" → Henderson, Tennessee, US; ...
+        public static async Task<List<Place>> Search(string typed)
+        {
+            string name = (typed ?? "").Split(',')[0].Trim();
+            if (name.Length < 2) return new List<Place>();
+            string json = await Http.GetStringAsync("https://geocoding-api.open-meteo.com/v1/search?count=8&language=en&format=json&name=" + Uri.EscapeDataString(name));
+            return ParsePlaces(json, typed);
+        }
+
+        public static List<Place> ParsePlaces(string json, string typed)
+        {
+            string region = (typed ?? "").Contains(",") ? typed.Substring(typed.IndexOf(',') + 1).Trim().ToLowerInvariant() : "";
+            var list = new List<Place>();
+            foreach (object r in Json.Arr(Json.Get(Json.Parse(json), "results")))
+            {
+                string admin = Json.Str(r, "admin1") ?? "", country = Json.Str(r, "country_code") ?? "";
+                if (region.Length > 0 && !admin.ToLowerInvariant().StartsWith(region, StringComparison.Ordinal) && country.ToLowerInvariant() != region
+                    && !(Json.Str(r, "country") ?? "").ToLowerInvariant().StartsWith(region, StringComparison.Ordinal)) continue;
+                object lat = Json.Get(r, "latitude"), lon = Json.Get(r, "longitude");
+                if (lat == null || lon == null) continue;
+                string label = Json.Str(r, "name") + (admin.Length > 0 ? ", " + admin : "") + (country.Length > 0 && country != "US" ? ", " + country : "");
+                if (list.Any(p => p.Label == label)) continue;
+                list.Add(new Place { Label = label, Lat = Convert.ToDouble(lat, CultureInfo.InvariantCulture), Lon = Convert.ToDouble(lon, CultureInfo.InvariantCulture) });
+            }
+            return list;
+        }
+
+        // The hour that describes right now, or null when the forecast is for some other time.
+        public static Hour Current(List<Hour> hours, DateTime now)
+        {
+            if (hours == null || hours.Count == 0) return null;
+            Hour current = hours.Where(h => h.At <= now).OrderByDescending(h => h.At).FirstOrDefault() ?? hours[0];
+            if (now - current.At > TimeSpan.FromHours(2) || current.At - now > TimeSpan.FromHours(1)) return null;
+            return current;
+        }
+
         // "Searcy" or "Searcy, AR" → name, latitude, longitude.
         public static async Task<Tuple<string, double, double>> Find(string town)
         {

@@ -98,6 +98,20 @@ static class DueTests
             Eq(back.Items[0].Due, null);
             Eq(t.Put(new DueItem { Title = "  " }, wed), null);
         });
+        Case("Town suggestions read Open-Meteo results and filter by state", () =>
+        {
+            string json = "{\"results\":[{\"name\":\"Henderson\",\"latitude\":35.44,\"longitude\":-88.64,\"country_code\":\"US\",\"country\":\"United States\",\"admin1\":\"Tennessee\"},"
+                + "{\"name\":\"Henderson\",\"latitude\":36.04,\"longitude\":-114.98,\"country_code\":\"US\",\"country\":\"United States\",\"admin1\":\"Nevada\"},"
+                + "{\"name\":\"Henderson\",\"latitude\":-36.9,\"longitude\":174.6,\"country_code\":\"NZ\",\"country\":\"New Zealand\",\"admin1\":\"Auckland\"}]}";
+            var all = Weather.ParsePlaces(json, "Henderson");
+            Eq(all.Count, 3);
+            Eq(all[0].Label, "Henderson, Tennessee");
+            Eq(all[2].Label, "Henderson, Auckland, NZ");
+            var tn = Weather.ParsePlaces(json, "Henderson, ten");
+            Eq(tn.Count, 1);
+            Eq(tn[0].Lat, 35.44);
+            Eq(Weather.ParsePlaces("{}", "x").Count, 0);
+        });
         Case("Habit description survives a save", () =>
         {
             var t = new TaskList();

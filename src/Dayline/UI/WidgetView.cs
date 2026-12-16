@@ -30,6 +30,8 @@ namespace Dayline
         public List<Habit> Habits = new List<Habit>();          // habits for this part of the day, not done yet
         public string HeadsUp;                                  // "Physics in 5 min, Room 204"
         public string Weather;                                  // "52°, cloudy. Rain likely around 3 PM."
+        public int WeatherCode = -1;                            // WMO code for the icon, -1 when unknown
+        public bool WeatherNight;
         public string FitNote;                                  // "1 hr over: ..." when tasks have estimates
         public bool FitOver;
     }
@@ -288,9 +290,18 @@ namespace Dayline
             if (plan.IsToday && extras.Weather != null)
             {
                 TextBlock w = Ui.Wrapped(Ui.T(extras.Weather, 12.5, "Text2"));
-                w.Margin = new Thickness(10, 0, 10, 6);
-                AutomationProperties.SetName(w, "Weather: " + extras.Weather);
-                body.Children.Add(w);
+                var wrow = new DockPanel { Margin = new Thickness(10, 0, 10, 6) };
+                if (extras.WeatherCode >= 0)
+                {
+                    Control icon = Icons.Make(Icons.ForWeather(extras.WeatherCode, extras.WeatherNight), 15, "Text2");
+                    icon.Margin = new Thickness(0, 1, 6, 0);
+                    icon.VerticalAlignment = VerticalAlignment.Top;
+                    DockPanel.SetDock(icon, Dock.Left);
+                    wrow.Children.Add(icon);
+                }
+                wrow.Children.Add(w);
+                AutomationProperties.SetName(wrow, "Weather: " + extras.Weather);
+                body.Children.Add(wrow);
             }
             if (plan.IsToday && extras.HeadsUp != null) body.Children.Add(HeadsUpStrip());
             if (plan.IsToday && extras.Tonight.Count > 0) body.Children.Add(TonightBanner(plan.Now));

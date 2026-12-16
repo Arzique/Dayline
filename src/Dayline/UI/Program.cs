@@ -351,7 +351,7 @@ namespace Dayline
                     extras.Tonight = DueList.Tonight(extras.Due, now);
                     FitCheck fit = FitCheck.For(tl.Items, todayEvents, now, TimeSpan.FromHours(22));
                     extras.FitNote = fit.Note(); extras.FitOver = fit.Over;
-                    extras.Weather = "52°, cloudy. Rain likely around 3:00 PM, bring an umbrella to Physics.";
+                    extras.Weather = "52°, cloudy. Rain likely around 3:00 PM, bring an umbrella to Physics."; extras.WeatherCode = 3;
                     extras.Habits = SampleHabits(now).Where(x => x.ShowsNow(now) && x.DueToday(now)).ToList();
                     extras.Due = extras.Due.Where(d => !extras.Tonight.Contains(d)).ToList();
                 }
