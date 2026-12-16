@@ -24,6 +24,24 @@ namespace Dayline
         public bool Free;               // shows as "free" in Google Calendar, so it can't clash with anything
         public string BlockKey;         // set when this is a block planned in Dayline's free time
         public string BlockKind;        // study, focus, task, break, meal, exercise, custom
+        public string Uid = "";         // the feed's UID, "abc123@google.com" for Google events
+        public string Instance;         // for one meeting of a series: its original start, as Google names instances
+
+        // The event's own page in Google Calendar, when it came from a Google feed; that day in Google Calendar when only the
+        // feed is Google's; null for other calendars.
+        public string GoogleUrl(string feedUrl)
+        {
+            Match cal = Regex.Match(feedUrl ?? "", @"/calendar/ical/([^/]+)/", RegexOptions.IgnoreCase);
+            if (cal.Success && Uid.EndsWith("@google.com", StringComparison.OrdinalIgnoreCase))
+            {
+                string id = Uid.Substring(0, Uid.Length - "@google.com".Length) + (Instance != null ? "_" + Instance : "");
+                string calId = Uri.UnescapeDataString(cal.Groups[1].Value);
+                string eid = Convert.ToBase64String(Encoding.UTF8.GetBytes(id + " " + calId)).TrimEnd('=');
+                return "https://calendar.google.com/calendar/event?eid=" + Uri.EscapeDataString(eid);
+            }
+            if ((feedUrl ?? "").IndexOf("google.com", StringComparison.OrdinalIgnoreCase) < 0) return null;     // another kind of calendar: no page to open
+            return "https://calendar.google.com/calendar/r/day/" + Start.Year + "/" + Start.Month + "/" + Start.Day;
+        }
     }
 
     public sealed class NotACalendarException : Exception { }
@@ -681,8 +699,18 @@ namespace Dayline
             }
             bool overlaps = start < to && (end > from || (end == start && start >= from));
             if (!overlaps) return;
+            string instance = null;
+            if (e.Rule != null || e.RecurrenceId.HasValue)
+            {
+                IcsTime orig = e.RecurrenceId ?? e.Start;
+                DateTime w = e.RecurrenceId.HasValue ? orig.Wall : wall;
+                instance = orig.IsDate ? w.ToString("yyyyMMdd", CultureInfo.InvariantCulture)
+                    : Zones.ToUtc(w, orig.Zone ?? Zones.Local).ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
+            }
             list.Add(new CalEvent
             {
+                Uid = e.Uid,
+                Instance = instance,
                 Key = e.Uid + "|" + start.Ticks.ToString(CultureInfo.InvariantCulture),
                 Title = e.Summary.Length > 0 ? e.Summary : "(No title)",
                 Location = e.Location,

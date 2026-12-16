@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Dayline;
 
 // Due list, quick capture, free gaps, Canvas and Lyceum parsing.
@@ -111,6 +112,22 @@ static class DueTests
             Eq(tn.Count, 1);
             Eq(tn[0].Lat, 35.44);
             Eq(Weather.ParsePlaces("{}", "x").Count, 0);
+        });
+        Case("Google events link to their own page, series to the one meeting", () =>
+        {
+            string feed = "https://calendar.google.com/calendar/ical/sam%40example.com/private-abc/basic.ics";
+            var one = new CalEvent { Uid = "abc123@google.com", Start = new DateTime(2026, 11, 4, 9, 0, 0) };
+            string url = one.GoogleUrl(feed);
+            string eid = Uri.UnescapeDataString(url.Substring(url.IndexOf("eid=") + 4));
+            while (eid.Length % 4 != 0) eid += "=";
+            Eq(Encoding.UTF8.GetString(Convert.FromBase64String(eid)), "abc123 sam@example.com");
+            var series = new CalEvent { Uid = "abc123@google.com", Instance = "20261104T150000Z" };
+            url = series.GoogleUrl(feed);
+            eid = Uri.UnescapeDataString(url.Substring(url.IndexOf("eid=") + 4));
+            while (eid.Length % 4 != 0) eid += "=";
+            Eq(Encoding.UTF8.GetString(Convert.FromBase64String(eid)), "abc123_20261104T150000Z sam@example.com");
+            Eq(new CalEvent { Uid = "x@outlook.com" }.GoogleUrl("https://outlook.office365.com/owa/calendar/a/b/calendar.ics"), null);
+            Eq(new CalEvent { Uid = "x@other", Start = new DateTime(2026, 11, 4) }.GoogleUrl(feed), "https://calendar.google.com/calendar/r/day/2026/11/4");
         });
         Case("Habit description survives a save", () =>
         {

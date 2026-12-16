@@ -331,12 +331,33 @@ namespace Dayline
                 host.Children.Add(dash);
                 box.Height = double.NaN;
                 host.Children.Add(box);
+                OpensDetails(host, e);
                 return Place(host, y, lane, lanes);
             }
             box.SetResourceReference(Border.BackgroundProperty, live ? "Accent" : "Hover");
             if (past) box.Opacity = 0.7;
             ToolTip.SetTip(box, e.Title + "\n" + Fmt.Range(e.Start, e.End) + (e.Location.Length > 0 ? "\n" + e.Location : ""));
+            OpensDetails(box, e);
             return Place(box, y, lane, lanes);
+        }
+
+        // A click on a calendar block opens its details beside it.
+        void OpensDetails(Control target, CalEvent e)
+        {
+            target.Cursor = Cursors.Hand;
+            target.PointerReleased += (s, a) =>
+            {
+                if (a.InitialPressMouseButton != MouseButton.Left) return;
+                a.Handled = true;
+                var content = new StackPanel { Width = 340, Margin = new Thickness(4) };
+                TextBlock title = Ui.Wrapped(Ui.T(e.Title, 16, "Text", FontWeight.Medium));
+                title.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
+                title.Margin = new Thickness(0, 0, 0, 6);
+                content.Children.Add(title);
+                content.Children.Add(EventDetails(e, 0));
+                var fly = new Flyout { Content = content, Placement = PlacementMode.RightEdgeAlignedTop, ShowMode = FlyoutShowMode.Standard };
+                fly.ShowAt(target);
+            };
         }
 
         // Lanes share the column through a star grid, so blocks stretch as the window resizes.

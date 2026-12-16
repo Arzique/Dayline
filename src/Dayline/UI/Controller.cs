@@ -165,6 +165,7 @@ namespace Dayline
             view.GapFilled = FillGap;
             view.DueFilterChanged = f => { settings.DueFilter = f; settings.Save(); Render(true); };
             view.BlockRemoved = RemoveBlock;
+            view.EventUrl = EventUrl;
             view.DayStepped = delta =>
             {
                 dayOffset = delta == 0 ? 0 : dayOffset + delta;
@@ -552,6 +553,22 @@ namespace Dayline
             if (idea.Kind == "focus" && block.Start <= now.AddMinutes(5)) SetWidget(WidgetKinds.Focus, true);
         }
 
+        string EventUrl(CalEvent e)
+        {
+            if (e.BlockKey != null || e.CalendarIndex < 0 || e.CalendarIndex >= settings.Urls.Count) return null;
+            return e.GoogleUrl(settings.Urls[e.CalendarIndex]);
+        }
+
+        void ChangeBlock(string key, string title, DateTime start, DateTime end)
+        {
+            PlanBlock b = tasks.Blocks.FirstOrDefault(x => x.Key == key);
+            if (b == null || end <= start) return;
+            if (title.Trim().Length > 0) b.Title = title.Trim();
+            b.Start = start;
+            b.End = end;
+            TasksChanged();
+        }
+
         void RemoveBlock(string key)
         {
             tasks.Blocks.RemoveAll(b => b.Key == key);
@@ -703,6 +720,8 @@ namespace Dayline
             app.TaskEdit = change => { change(tasks); TasksChanged(); };
             app.GapFilled = FillGap;
             app.BlockRemoved = RemoveBlock;
+            app.BlockChanged = ChangeBlock;
+            app.EventUrl = EventUrl;
             app.DueToggled = Tick;
             app.OptionChanged = OptionChanged;
             app.Opened += (s, e) => WidgetWindow.ExcludeFromCapture(app, WidgetWindow.HideFromCapture);

@@ -23,6 +23,14 @@ static class Tests
             Eq(e.Start, new DateTime(2026, 11, 4, 8, 0, 0));
             Eq(e.End, new DateTime(2026, 11, 4, 9, 0, 0));
         });
+        Case("Series meetings carry Google's instance id", () =>
+        {
+            var e = One(Cal(Ev("UID:abc@google.com\nDTSTART;TZID=America/Chicago:20260803T090000\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR\nSUMMARY:Class")), D(2026, 11, 4));
+            Eq(e.Uid, "abc@google.com");
+            Eq(e.Instance, "20261104T150000Z");
+            var single = One(Cal(Ev("UID:one@google.com\nDTSTART:20261104T150000Z\nSUMMARY:Once")), D(2026, 11, 4));
+            Eq(single.Instance, null);
+        });
         Case("Weekly series skips days not in BYDAY", () =>
         {
             Eq(Day(Cal(Ev("DTSTART;TZID=America/Chicago:20260803T090000\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR\nSUMMARY:Class")), D(2026, 11, 3)).Count, 0);

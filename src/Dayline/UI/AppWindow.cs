@@ -72,6 +72,8 @@ namespace Dayline
         public Action<string> SkinPicked, ModePicked;
         public Action<Gap, GapIdea> GapFilled;
         public Action<string> BlockRemoved;
+        public Action<string, string, DateTime, DateTime> BlockChanged;    // key, title, start, end
+        public Func<CalEvent, string> EventUrl;                            // the event's page in Google Calendar, or null
         public Action SyncClicked;
         public Func<Control> MakeConnections;      // the connection settings panel, built by the controller
         public Action<string> LayoutPicked;
@@ -494,22 +496,105 @@ namespace Dayline
             if (live) text.Children.Add(Ui.T(Fmt.Span(e.End - now) + " left", 12.5, "Accent", FontWeight.Medium));
             Grid.SetColumn(text, 2);
             grid.Children.Add(text);
+            bool open = openEvents.Contains(e.Key);
             if (e.BlockKey != null)
             {
                 mark.SetResourceReference(Border.BackgroundProperty, "Free");
                 ((TextBlock)text.Children[1]).Text = FreeTimeMenu.KindLabel(e.BlockKind) + ", " + Fmt.Range(e.Start, e.End);
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                string key = e.BlockKey;
-                Button remove = Ui.Btn("Remove", "SecondaryButton", () => { if (BlockRemoved != null) BlockRemoved(key); });
-                remove.VerticalAlignment = VerticalAlignment.Top;
-                AutomationProperties.SetName(remove, "Remove planned block " + e.Title);
-                Grid.SetColumn(remove, 3);
-                grid.Children.Add(remove);
             }
-            var box = new Border { Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(Math.Max(0, ThemeKit.Current.Radius - 4)), Child = grid };
+            Control chevron = Icons.Make(open ? Icons.ChevronUp : Icons.ChevronDown, 11, "Text3");
+            chevron.VerticalAlignment = VerticalAlignment.Top;
+            chevron.Margin = new Thickness(8, 5, 0, 0);
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(chevron, 3);
+            grid.Children.Add(chevron);
+
+            var row = new Button { Content = grid, Classes = { "RowButton" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 8, 10, 8) };
+            AutomationProperties.SetName(row, time + ", " + e.Title + (open ? ", hide details" : ", show details"));
+            string key = e.Key;
+            row.Click += (s, a) => { if (!openEvents.Remove(key)) openEvents.Add(key); Rebuild(); };
+            var stack = new StackPanel();
+            stack.Children.Add(row);
+            if (open) stack.Children.Add(EventDetails(e, 80 + 4 + 12 + 10));
+            var box = new Border { CornerRadius = new CornerRadius(Math.Max(0, ThemeKit.Current.Radius - 4)), Child = stack };
             if (live) box.SetResourceReference(Border.BackgroundProperty, "Highlight");
-            if (past) box.Opacity = 0.55;
+            if (past && !open) box.Opacity = 0.55;
             return box;
+        }
+
+        readonly HashSet<string> openEvents = new HashSet<string>();      // calendar items expanded on the Today page
+        string editingBlock;                                              // a planned block whose form is open
+
+        // What opens under a calendar item: notes, the meeting link, and a way into Google Calendar to change it.
+        // A block you planned in Dayline is changed right here instead.
+        Control EventDetails(CalEvent e, double indent)
+        {
+            var panel = new StackPanel { Margin = new Thickness(indent, 0, 10, 10), Spacing = 6 };
+            if (e.BlockKey != null && editingBlock == e.BlockKey) { panel.Children.Add(BlockForm(e)); return panel; }
+            if (!e.AllDay) panel.Children.Add(Ui.T(e.Start.ToString("dddd, MMM d", CultureInfo.CurrentCulture) + ", " + Fmt.Range(e.Start, e.End) + " (" + Fmt.Span(e.End - e.Start) + ")", 13, "Text2"));
+            if (e.Notes.Length > 0) panel.Children.Add(Ui.Wrapped(Ui.T(e.Notes, 13.5, "Text")));
+            else if (e.BlockKey == null) panel.Children.Add(Ui.T("No notes on this event.", 12.5, "Text3"));
+            var buttons = new WrapPanel();
+            Action<Button> addButton = b => { b.Margin = new Thickness(0, 2, 8, 0); buttons.Children.Add(b); };
+            if (e.MeetUrl != null) { string meet = e.MeetUrl; addButton(Ui.Btn("Join meeting", "PrimaryButton", () => { if (LinkOpened != null) LinkOpened(meet); })); }
+            if (e.BlockKey != null)
+            {
+                string key = e.BlockKey;
+                addButton(Ui.Btn("Edit", "SecondaryButton", () => { editingBlock = key; Rebuild(); }));
+                Button remove = Ui.Btn("Remove", "SecondaryButton", () => { if (BlockRemoved != null) BlockRemoved(key); });
+                AutomationProperties.SetName(remove, "Remove planned block " + e.Title);
+                addButton(remove);
+            }
+            else
+            {
+                string url = EventUrl != null ? EventUrl(e) : null;
+                if (url != null)
+                {
+                    Button edit = Ui.Btn("Open in Google Calendar", "SecondaryButton", () => { if (LinkOpened != null) LinkOpened(url); });
+                    ToolTip.SetTip(edit, "Opens this event in Google Calendar, where you can change it. Dayline picks up the change at the next sync.");
+                    addButton(edit);
+                }
+            }
+            if (buttons.Children.Count > 0) panel.Children.Add(buttons);
+            return panel;
+        }
+
+        Control BlockForm(CalEvent e)
+        {
+            string key = e.BlockKey;
+            var stack = new StackPanel { Spacing = 8 };
+            var title = new TextBox { Classes = { "Field" }, FontSize = 14, Text = e.Title, MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 260 };
+            AutomationProperties.SetName(title, "Block name");
+            stack.Children.Add(title);
+            string clock = Desktop.IsMac || CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Contains("t") ? "12HourClock" : "24HourClock";
+            var from = new TimePicker { ClockIdentifier = clock, MinuteIncrement = 5, SelectedTime = e.Start.TimeOfDay };
+            var to = new TimePicker { ClockIdentifier = clock, MinuteIncrement = 5, SelectedTime = e.End.TimeOfDay };
+            AutomationProperties.SetName(from, "Starts");
+            AutomationProperties.SetName(to, "Ends");
+            var times = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            times.Children.Add(from);
+            TextBlock dash = Ui.T("to", 13, "Text2");
+            dash.VerticalAlignment = VerticalAlignment.Center;
+            times.Children.Add(dash);
+            times.Children.Add(to);
+            stack.Children.Add(times);
+            TextBlock problem = Ui.T("", 12.5, "Warn");
+            problem.IsVisible = false;
+            stack.Children.Add(problem);
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            buttons.Children.Add(Ui.Btn("Save", "PrimaryButton", () =>
+            {
+                DateTime start = e.Start.Date + (from.SelectedTime ?? e.Start.TimeOfDay);
+                DateTime end = e.Start.Date + (to.SelectedTime ?? e.End.TimeOfDay);
+                if (end <= start) { problem.Text = "The end has to be after the start."; problem.IsVisible = true; return; }
+                editingBlock = null;
+                if (BlockChanged != null) BlockChanged(key, title.Text ?? "", start, end);
+                Rebuild();
+            }));
+            buttons.Children.Add(Ui.Btn("Cancel", "SecondaryButton", () => { editingBlock = null; Rebuild(); }));
+            stack.Children.Add(buttons);
+            title.Loaded += (s, a) => title.Focus();
+            return stack;
         }
 
         Control GapRow(Gap g)

@@ -62,7 +62,13 @@ namespace Dayline
         // For the preview images: the page with its form open.
         public void PreviewForm(DateTime now)
         {
-            if (page == Page.Habits) OpenHabitForm(new Habit { Name = "Water", Description = "A glass with each meal and one between", Kind = "count", Target = 8, Unit = "glasses" }, true);
+            if (page == Page.Today)
+            {
+                CalEvent first = state.TodayEvents.FirstOrDefault(x => !x.AllDay && x.BlockKey == null);
+                if (first != null) openEvents.Add(first.Key);
+                Rebuild();
+            }
+            else if (page == Page.Habits) OpenHabitForm(new Habit { Name = "Water", Description = "A glass with each meal and one between", Kind = "count", Target = 8, Unit = "glasses" }, true);
             else OpenTaskForm(new DueItem { Title = "Lab report", Details = "Graphs from Tuesday's run", Course = "School", Due = now.Date.AddDays(2).AddHours(17), Minutes = 90, Priority = 1 }, true);
         }
 

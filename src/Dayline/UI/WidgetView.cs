@@ -56,6 +56,7 @@ namespace Dayline
         public Action<Gap, GapIdea> GapFilled;
         public Action<string> DueFilterChanged;
         public Action<string> BlockRemoved;
+        public Func<CalEvent, string> EventUrl;             // the event's page in Google Calendar, or null
         DateTime planNow = DateTime.Now;
         public Action<string> LinkOpened;
         public Action<DueItem> FeedbackOpened;
@@ -1238,7 +1239,8 @@ namespace Dayline
 
         void AddRow(DayPlan plan, CalEvent e, string timeLabel, bool dim)
         {
-            bool hasDetail = e.Notes.Length > 0 || e.MeetUrl != null;
+            // Every calendar event opens to its details and a way into Google Calendar; planned blocks have their own buttons.
+            bool hasDetail = e.BlockKey == null;
             bool open = hasDetail && expanded.Contains(e.Key);
 
             var grid = new Grid();
@@ -1368,7 +1370,16 @@ namespace Dayline
                 notes.Margin = new Thickness(0, 4, 0, 0);
                 panel.Children.Add(notes);
             }
-            if (e.MeetUrl != null) panel.Children.Add(JoinButton(e, "SecondaryButton", 6));
+            var buttons = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+            if (e.MeetUrl != null) { Button join = JoinButton(e, "SecondaryButton", 0); join.Margin = new Thickness(0, 0, 6, 0); buttons.Children.Add(join); }
+            string url = EventUrl != null ? EventUrl(e) : null;
+            if (url != null)
+            {
+                Button open = Ui.Btn("Open in Google Calendar", "SecondaryButton", () => { if (JoinClicked != null) JoinClicked(url); });
+                ToolTip.SetTip(open, "Opens this event in Google Calendar, where you can change it.");
+                buttons.Children.Add(open);
+            }
+            if (buttons.Children.Count > 0) panel.Children.Add(buttons);
             return panel;
         }
 

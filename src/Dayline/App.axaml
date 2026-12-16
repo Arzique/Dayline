@@ -233,7 +233,11 @@
     </Style>
 
     <!-- Menus: a solid card with plain rows, never see-through. -->
-    <Style Selector="ContextMenu, MenuFlyoutPresenter">
+    <Style Selector="FlyoutPresenter">
+      <Setter Property="Padding" Value="14,12"/>
+      <Setter Property="MaxWidth" Value="420"/>
+    </Style>
+    <Style Selector="ContextMenu, MenuFlyoutPresenter, FlyoutPresenter">
       <Setter Property="Background" Value="{DynamicResource MenuBg}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
       <Setter Property="BorderThickness" Value="1"/>
