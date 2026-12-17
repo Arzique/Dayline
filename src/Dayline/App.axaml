@@ -25,7 +25,7 @@
           <Border Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                   BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
                   Padding="{TemplateBinding Padding}">
-            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+            <ContentPresenter Name="content" Content="{TemplateBinding Content}"
                               HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                               VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
                               Foreground="{TemplateBinding Foreground}"/>
@@ -64,6 +64,10 @@
     <Style Selector="Button.RowButton:pointerover">
       <Setter Property="Background" Value="{DynamicResource Hover}"/>
     </Style>
+    <!-- A whole card that's a button: filled like a card, the hover fills the same shape. -->
+    <Style Selector="Button.RowButton.Card"><Setter Property="Background" Value="{DynamicResource Surface}"/></Style>
+    <Style Selector="Button.RowButton.Card:pointerover"><Setter Property="Background" Value="{DynamicResource ButtonHover}"/></Style>
+    <Style Selector="Button.RowButton.Card.on, Button.RowButton.Card.on:pointerover"><Setter Property="Background" Value="{DynamicResource Selected}"/></Style>
     <Style Selector="Button.RowButton:pressed"><Setter Property="Background" Value="{DynamicResource Pressed}"/></Style>
 
     <Style Selector="Button.Plain">
@@ -98,10 +102,10 @@
       <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
     <Style Selector="Button.SecondaryButton:pointerover">
-      <Setter Property="Background" Value="{DynamicResource Hover}"/>
+      <Setter Property="Background" Value="{DynamicResource ButtonHover}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource Text3}"/>
     </Style>
-    <Style Selector="Button.SecondaryButton:pressed"><Setter Property="Background" Value="{DynamicResource Pressed}"/></Style>
+    <Style Selector="Button.SecondaryButton:pressed"><Setter Property="Background" Value="{DynamicResource ButtonPressed}"/></Style>
     <!-- A secondary button that's switched on: the same tint and accent edge as other chosen things. -->
     <Style Selector="Button.SecondaryButton.on, Button.SecondaryButton.on:pointerover">
       <Setter Property="Background" Value="{DynamicResource Selected}"/>

@@ -481,7 +481,7 @@ namespace Dayline
                 var box = new Border { BorderThickness = new Thickness(1, 1, 0, 0), Padding = new Thickness(6, 4, 6, 4), MinHeight = 92, Child = cell };
                 box.SetResourceReference(Border.BorderBrushProperty, "Line");
                 if (today) box.SetResourceReference(Border.BackgroundProperty, "Highlight");
-                var open = new Button { Content = box, Classes = { "RowButton" }, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+                var open = new Button { Content = box, Classes = { "RowButton" }, Padding = new Thickness(0), CornerRadius = new CornerRadius(0), HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
                 AutomationProperties.SetName(open, d.ToString("dddd, MMMM d", CultureInfo.CurrentCulture) + ", " + dayEvents.Count + " events");
                 DateTime day = d;
                 open.Click += (s, e) => { monthView = false; weekOffset = (int)((Week.StartOf(day) - Week.StartOf(now.Date)).TotalDays / 7); Rebuild(); };
@@ -680,9 +680,10 @@ namespace Dayline
             s.TextTrimming = TextTrimming.CharacterEllipsis;
             text.Children.Add(s);
             var box = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Math.Min(8, ThemeKit.Current.Radius)), Padding = new Thickness(16, 12, 16, 12), Child = text };
-            box.SetResourceReference(Border.BackgroundProperty, on ? "Highlight" : "Surface");
-            box.SetResourceReference(Border.BorderBrushProperty, "Line");
-            var b = new Button { Content = box, Classes = { "RowButton" }, Padding = new Thickness(0), Margin = new Thickness(0, 0, 0, 8), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            // The button itself carries the fill, so its hover covers the whole card, corners and all.
+            box.SetResourceReference(Border.BorderBrushProperty, on ? "Accent" : "Line");
+            var b = new Button { Content = box, Classes = { "RowButton", "Card" }, CornerRadius = box.CornerRadius, Padding = new Thickness(0), Margin = new Thickness(0, 0, 0, 8), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            b.Classes.Set("on", on);
             AutomationProperties.SetName(b, c.Name + ", " + sub);
             string key = c.Key;
             b.Click += (o, e) => { selectedCourse = key; Rebuild(); };

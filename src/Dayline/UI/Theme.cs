@@ -206,6 +206,11 @@ namespace Dayline
             Color primary = ((SolidColorBrush)r["Primary"]).Color, onPrimary = ((SolidColorBrush)r["OnPrimary"]).Color;
             r["Selected"] = new SolidColorBrush(Mix(paper, accent, dark ? 0.20 : 0.10));
             r["Pressed"] = new SolidColorBrush(Mix(paper, text, dark ? 0.16 : 0.11));
+            // Surface can be see-through; lay it on the paper first so the mix is the color you actually see.
+            Color surface = paper;
+            if (r["Surface"] is SolidColorBrush sb) surface = Mix(paper, Color.FromRgb(sb.Color.R, sb.Color.G, sb.Color.B), sb.Color.A / 255.0 * sb.Opacity);
+            r["ButtonHover"] = new SolidColorBrush(Mix(surface, text, dark ? 0.09 : 0.06));
+            r["ButtonPressed"] = new SolidColorBrush(Mix(surface, text, dark ? 0.15 : 0.11));
             r["PrimaryHover"] = new SolidColorBrush(Mix(primary, onPrimary, 0.12));
             r["PrimaryPressed"] = new SolidColorBrush(Mix(primary, text == onPrimary ? paper : text, 0.18));
         }

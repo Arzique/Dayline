@@ -18,6 +18,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using System.IO.Pipes;
@@ -373,6 +374,13 @@ namespace Dayline
             if (o.WindowWidth > 0) { host.SizeToContent = SizeToContent.Manual; host.Width = o.WindowWidth; host.Height = o.WindowHeight; view.Width = double.NaN; view.Height = double.NaN; }
             host.Show();
             for (int i = 0; i < 3; i++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+            // DAYLINE_HOVER=1 draws every button as if the pointer were over it, to check hover shapes.
+            if (Environment.GetEnvironmentVariable("DAYLINE_HOVER") == "1")
+            {
+                foreach (var c in host.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.TemplatedControl>().Where(c => c is Button || c is Avalonia.Controls.Primitives.ToggleButton))
+                    ((Avalonia.Controls.IPseudoClasses)c.Classes).Set(":pointerover", true);
+                for (int i = 0; i < 3; i++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+            }
             WriteableBitmap frame = host.CaptureRenderedFrame();
             if (frame == null) { Console.Error.WriteLine("nothing rendered"); return 1; }
             frame.Save(o.PreviewPath);
